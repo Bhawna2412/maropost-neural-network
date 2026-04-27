@@ -88,6 +88,19 @@
 - [ ] **NLP-07**: Chunking, embeddings, and evidence records are modality-aware and preserve whether evidence came from article text, API endpoint, image, video transcript, link scrape, conversation, release note, or UAT observation.
 - [ ] **NLP-08**: Answer generation can cite multimodal evidence and expose the source trail without treating extracted OCR, transcripts, or conversation signals as higher authority than their source tier allows.
 
+### System Management And Design Governance
+
+- [ ] **SYS-01**: System stores product, branch, module, feature, role, source-purpose, evidence-tier, and connector defaults as database-managed configuration rather than hardcoded application constants.
+- [ ] **SYS-02**: Admin can manage products, branches, modules, features, tasks, roles, source families, source purposes, evidence tiers, relationship types, and confidence rules from within the admin console.
+- [ ] **SYS-03**: Admin can manage connector definitions, endpoint registry entries, credentials references, schedules, retry policies, freshness SLAs, crawl limits, and branch-specific ingestion policies from within the system.
+- [ ] **SYS-04**: Admin can manage navigation structure, product page sections, dashboard panels, saved views, default filters, and user-console visibility rules without code changes.
+- [ ] **SYS-05**: Admin can manage design tokens for theme, color modes, status colors, density, spacing scale, chart palettes, icon mappings, and product/branch visual identity within guardrails.
+- [ ] **SYS-06**: System separates configurable content/design settings from immutable code-level platform behavior, with validation to prevent breaking critical workflows.
+- [ ] **SYS-07**: Configuration changes are versioned, audited, diffable, previewable, and reversible.
+- [ ] **SYS-08**: Admin can stage configuration/design changes in draft or preview state before publishing to user-facing surfaces.
+- [ ] **SYS-09**: RBAC controls who can edit data configuration, ingestion configuration, governance policies, and design/UI configuration.
+- [ ] **SYS-10**: System exposes configuration export/import or migration support so environments can be promoted without manually recreating admin-managed settings.
+
 ### Connectors And Ingestion
 
 - [ ] **ING-01**: Admin can configure connector instances per product and branch, supporting the 42-instance deployment model.
@@ -246,6 +259,16 @@
 | NLP-06 | Phase 2 | Pending |
 | NLP-07 | Phase 2 | Pending |
 | NLP-08 | Phase 3 | Pending |
+| SYS-01 | Phase 1 | Pending |
+| SYS-02 | Phase 4 | Pending |
+| SYS-03 | Phase 4 | Pending |
+| SYS-04 | Phase 4 | Pending |
+| SYS-05 | Phase 4 | Pending |
+| SYS-06 | Phase 1 | Pending |
+| SYS-07 | Phase 6 | Pending |
+| SYS-08 | Phase 4 | Pending |
+| SYS-09 | Phase 4 | Pending |
+| SYS-10 | Phase 6 | Pending |
 | ING-01 | Phase 2 | Pending |
 | ING-02 | Phase 2 | Pending |
 | ING-03 | Phase 2 | Pending |
@@ -293,10 +316,10 @@
 | OBS-04 | Phase 6 | Pending |
 
 **Coverage:**
-- v1 requirements: 107 total
-- Mapped to phases: 107
+- v1 requirements: 117 total
+- Mapped to phases: 117
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-04-28*
-*Last updated: 2026-04-28 after API and multimodal refinement*
+*Last updated: 2026-04-28 after system management and design governance refinement*

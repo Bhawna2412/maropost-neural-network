@@ -26,6 +26,7 @@ Maropost Neural Network should become the internal product brain that knows ever
 - [ ] Implement a Link Intelligence Layer that stores hub links, canonical URLs, related links, module links, source links, cross-product dependencies, and suggested next steps as graph relationship records.
 - [ ] Implement Vanilla API v2 source contract support with endpoint registry, Bearer auth metadata, hierarchy/article/community/media/governance endpoint groups, and product/module/feature/task mappings.
 - [ ] Implement multimodal NLP intake for text, links, screenshots/images, videos/transcripts, API endpoint examples, and conversation context.
+- [ ] Implement system-managed configuration and design governance so admin data, ingestion rules, navigation, dashboards, themes, design tokens, and UI visibility can be managed in-app rather than hardcoded.
 - [ ] Implement recursive ingestion connectors and event-driven processing.
 - [ ] Preserve immutable raw payloads, canonical artifacts, artifact versions, chunks, embeddings, and evidence records.
 - [ ] Provide search, explorer, product-aware answers, and citation-backed retrieval.
@@ -53,7 +54,9 @@ Galaxy Vanilla API v2 lives at `https://galaxy.maropost.com/api/v2` with Bearer 
 
 The system must also process product intelligence inputs beyond text articles: pasted links, screenshots, UAT images, training videos, transcripts, API endpoint definitions/examples, and conversation threads. These inputs should become modality-aware artifacts, chunks, evidence records, and graph relationships with source tier and confidence intact.
 
-The architecture follows the blueprint from `/Users/0441mpind/Desktop/maropost-knowledge-universe-blueprint.docx`, the referenced Vercel architecture page, and the shared loose system architecture image. The key structural idea is a layered system: source hierarchy, feature/task intelligence, role awareness, source purpose, link intelligence, Vanilla API source contract, multimodal intake, connector, processing, storage, intelligence, truth/governance, application, and observability.
+The app should be manageable from within the system. Product data, source rules, connector behavior, endpoint registry entries, navigation, dashboards, saved views, role visibility, and approved design settings should be database-managed, versioned, audited, previewable configuration. Code should provide safe platform primitives and guardrails rather than hardcoding operational assumptions.
+
+The architecture follows the blueprint from `/Users/0441mpind/Desktop/maropost-knowledge-universe-blueprint.docx`, the referenced Vercel architecture page, and the shared loose system architecture image. The key structural idea is a layered system: source hierarchy, feature/task intelligence, role awareness, source purpose, link intelligence, Vanilla API source contract, system management/design governance, multimodal intake, connector, processing, storage, intelligence, truth/governance, application, and observability.
 
 The MVP is a clean foundation: product hierarchy engine, recursive ingestion connectors, artifact and chunk pipeline, search with citations, product-aware answer engine, admin console, source health dashboard, and stale-documentation gap analyzer. Later intelligence layers should build on this foundation instead of bypassing it.
 
@@ -71,6 +74,7 @@ Target stack: React + Vite + TypeScript frontend, Node.js + TypeScript backend, 
 - **Link intelligence**: Links must be graph relationships with `from_node`, `to_node`, `relationship_type`, `source`, `confidence`, `created_at`, and `last_verified_at`; do not model important links as plain URL strings only.
 - **Vanilla API source contract**: API endpoints must be modeled as registry records with method, path, resource group, auth/permission metadata, purpose, last verification, connector ownership, and product/module/feature/task mappings.
 - **Multimodal NLP**: Text, links, images, screenshots, videos, transcripts, API examples, and conversations must preserve modality, source tier, extraction metadata, and evidence lineage.
+- **Managed configuration**: Product data, source rules, ingestion policies, navigation, dashboards, design tokens, theme settings, and UI visibility rules must be admin-managed, versioned, audited, previewable, and guarded by RBAC.
 - **Product hierarchy**: Content must map to products, branches, modules, folders, articles, chunks, and evidence records - cross-product search and gap analysis depend on structured taxonomy.
 - **Governance**: Conflicting or weakly sourced information must be flagged, not silently blended - the platform is a truth-governed knowledge layer.
 - **MVP scope**: Build hierarchy, ingestion, artifact/chunk pipeline, source health, search, answers, admin console, and gap analyzer before advanced automation - a clean base prevents brittle AI behavior later.
@@ -94,6 +98,7 @@ Target stack: React + Vite + TypeScript frontend, Node.js + TypeScript backend, 
 | Treat Galaxy navigation as the source topology seed | Product and branch hub links should be discovered from `https://galaxy.maropost.com/` navigation/payload and stored as graph relationships | - Pending |
 | Treat Vanilla API v2 as a source contract | Categories, KB navigation, articles, revisions, discussions, media, search, tags, audit, webhook, and governance endpoints provide structured ingestion and operational signals | - Pending |
 | Add multimodal NLP intake to the foundation | Product intelligence must understand requests and evidence from links, screenshots, videos, transcripts, API examples, and conversations, not just text articles | - Pending |
+| Make configuration and design system-managed | The platform must be operated and evolved through admin-managed data, policies, navigation, dashboards, and design tokens instead of hardcoded assumptions | - Pending |
 
 ## Evolution
 
@@ -113,4 +118,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-04-28 after API and multimodal refinement*
+*Last updated: 2026-04-28 after system management and design governance refinement*

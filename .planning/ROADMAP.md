@@ -1,28 +1,28 @@
 # Roadmap: Maropost Neural Network
 
 **Created:** 2026-04-28
-**Updated:** 2026-04-28 after API and multimodal refinement
+**Updated:** 2026-04-28 after system management and design governance refinement
 **Granularity:** Coarse
-**Requirements covered:** 107/107
+**Requirements covered:** 117/117
 
 ## Phase Overview
 
 | Phase | Name | Goal | Requirements | UI hint |
 |-------|------|------|--------------|---------|
-| 1 | Product Shell | Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, Vanilla API v2 registry seed, product overview pages, and base link graph schema. | SHELL-01..SHELL-06, FTI-01..FTI-04, ROLE-01, SRCSEM-01..SRCSEM-02, LINK-01..LINK-05, GAL-01..GAL-04, API-01..API-02 | yes |
+| 1 | Product Shell | Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, Vanilla API v2 registry seed, managed configuration foundation, product overview pages, and base link graph schema. | SHELL-01..SHELL-06, FTI-01..FTI-04, ROLE-01, SRCSEM-01..SRCSEM-02, LINK-01..LINK-05, GAL-01..GAL-04, API-01..API-02, SYS-01, SYS-06 | yes |
 | 2 | Recursive Hierarchy And Ingestion | Build connector configuration, event-driven ingestion, Galaxy branch hub discovery, Vanilla API hierarchy/content/media ingestion, immutable raw payloads, artifact normalization, multimodal section/chunk pipeline, feature/task inference, embeddings, module mapping, and link extraction. | FTI-05, LINK-06..LINK-09, GAL-05..GAL-06, API-03..API-06, API-08, NLP-03..NLP-07, ING-01..ING-07, PIPE-01..PIPE-08 | yes |
 | 3 | Search And Explorer | Enable hierarchy exploration, feature/task search, multimodal intent routing, role-aware retrieval, link-aware navigation, citation-backed results, product-aware answer generation, and answer feedback. | FTI-07, ROLE-02..ROLE-04, LINK-11, NLP-01..NLP-02, NLP-08, SRCH-01..SRCH-06 | yes |
-| 4 | Full Connector Suite And Admin Console | Expand to all branch types and provide admin workflows for connectors, ingestion runs, API/governance signal intake, feature/task correction, link verification, source health, RBAC separation, and retries. | FTI-06, ROLE-06, LINK-12, API-07, ADMIN-01..ADMIN-05 | yes |
+| 4 | Full Connector Suite And Admin Console | Expand to all branch types and provide admin workflows for connectors, managed data/configuration, design governance, ingestion runs, API/governance signal intake, feature/task correction, link verification, source health, RBAC separation, and retries. | FTI-06, ROLE-06, LINK-12, API-07, SYS-02..SYS-05, SYS-08..SYS-09, ADMIN-01..ADMIN-05 | yes |
 | 5 | Gap Analyzer And Drift Detection | Detect stale, missing, weak, inaccurate, feature/task-level, or relationship-dependent knowledge from release notes, KB claims, cross-product links, freshness drift, role signals, and user interactions. | FTI-08, ROLE-05, LINK-10, SRCH-08, GAP-01..GAP-07 | yes |
-| 6 | Truth Governance And Observability | Implement confidence logic, evidence ranking, module policies, conflict resolution, resolved truth records, audit logs, SLAs, structured logging, and alerting. | CONF-01..CONF-06, SRCH-07, ADMIN-06, TRUTH-01..TRUTH-05, OBS-01..OBS-04 | yes |
+| 6 | Truth Governance And Observability | Implement confidence logic, evidence ranking, module policies, conflict resolution, resolved truth records, configuration versioning/export, audit logs, SLAs, structured logging, and alerting. | CONF-01..CONF-06, SRCH-07, SYS-07, SYS-10, ADMIN-06, TRUTH-01..TRUTH-05, OBS-01..OBS-04 | yes |
 
 ## Phase Details
 
 ### Phase 1: Product Shell
 
-**Goal:** Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, Vanilla API v2 registry seed, product overview pages, and base link graph schema.
+**Goal:** Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, Vanilla API v2 registry seed, managed configuration foundation, product overview pages, and base link graph schema.
 
-**Requirements:** SHELL-01, SHELL-02, SHELL-03, SHELL-04, SHELL-05, SHELL-06, FTI-01, FTI-02, FTI-03, FTI-04, ROLE-01, SRCSEM-01, SRCSEM-02, LINK-01, LINK-02, LINK-03, LINK-04, LINK-05, GAL-01, GAL-02, GAL-03, GAL-04, API-01, API-02
+**Requirements:** SHELL-01, SHELL-02, SHELL-03, SHELL-04, SHELL-05, SHELL-06, FTI-01, FTI-02, FTI-03, FTI-04, ROLE-01, SRCSEM-01, SRCSEM-02, LINK-01, LINK-02, LINK-03, LINK-04, LINK-05, GAL-01, GAL-02, GAL-03, GAL-04, API-01, API-02, SYS-01, SYS-06
 
 **Success Criteria:**
 1. React + Vite + TypeScript app runs with enterprise clean layout, dark/light readiness, fast navigation, and modular dashboard panels.
@@ -37,6 +37,7 @@
 10. Product hub seeds include valid Galaxy URLs for all six primary products, including `neto-by-maropost` and `retail-express`.
 11. Legacy `/categories/retail-cloud` is tracked separately from Retail Express.
 12. Vanilla API v2 base URL, Bearer auth model, endpoint registry, endpoint groups, and endpoint ownership metadata are seeded.
+13. Foundational configuration tables distinguish admin-managed settings from code-level platform behavior.
 
 **Dependencies:** None.
 
@@ -83,9 +84,9 @@
 
 ### Phase 4: Full Connector Suite And Admin Console
 
-**Goal:** Expand to all branch types and provide admin workflows for connectors, ingestion runs, API/governance signal intake, feature/task correction, link verification, source health, RBAC separation, and retries.
+**Goal:** Expand to all branch types and provide admin workflows for connectors, managed data/configuration, design governance, ingestion runs, API/governance signal intake, feature/task correction, link verification, source health, RBAC separation, and retries.
 
-**Requirements:** FTI-06, ROLE-06, LINK-12, API-07, ADMIN-01, ADMIN-02, ADMIN-03, ADMIN-04, ADMIN-05
+**Requirements:** FTI-06, ROLE-06, LINK-12, API-07, SYS-02, SYS-03, SYS-04, SYS-05, SYS-08, SYS-09, ADMIN-01, ADMIN-02, ADMIN-03, ADMIN-04, ADMIN-05
 
 **Success Criteria:**
 1. Connector dashboard represents the 6 products x 7 branches model.
@@ -96,6 +97,9 @@
 6. Admin can inspect, verify, downgrade, or remove link relationships and see relationship confidence and last verification status.
 7. Admin can inspect and correct feature, task, UI path, and known-gap mappings.
 8. Admin can inspect API/search/tag/audit/webhook/job/analytics/report metadata used for governance and source health where authorized.
+9. Admin can manage products, branches, modules, roles, source rules, connector policies, navigation, dashboard panels, saved views, and user-console visibility without code changes.
+10. Admin can manage design tokens, light/dark mode settings, status colors, density, chart palettes, and product/branch visual identity within platform guardrails.
+11. Admin can draft and preview configuration or design changes before publishing.
 
 **Dependencies:** Phase 2; can run partly in parallel with Phase 3 after ingestion primitives exist.
 
@@ -119,9 +123,9 @@
 
 ### Phase 6: Truth Governance And Observability
 
-**Goal:** Implement confidence logic, evidence ranking, module policies, conflict resolution, resolved truth records, audit logs, SLAs, structured logging, and alerting.
+**Goal:** Implement confidence logic, evidence ranking, module policies, conflict resolution, resolved truth records, configuration versioning/export, audit logs, SLAs, structured logging, and alerting.
 
-**Requirements:** CONF-01, CONF-02, CONF-03, CONF-04, CONF-05, CONF-06, SRCH-07, ADMIN-06, TRUTH-01, TRUTH-02, TRUTH-03, TRUTH-04, TRUTH-05, OBS-01, OBS-02, OBS-03, OBS-04
+**Requirements:** CONF-01, CONF-02, CONF-03, CONF-04, CONF-05, CONF-06, SRCH-07, SYS-07, SYS-10, ADMIN-06, TRUTH-01, TRUTH-02, TRUTH-03, TRUTH-04, TRUTH-05, OBS-01, OBS-02, OBS-03, OBS-04
 
 **Success Criteria:**
 1. Evidence ranking combines source authority, source purpose, freshness, module/feature/task match, semantic similarity, role fit, and conflict status.
@@ -131,12 +135,13 @@
 5. Confidence logic marks high, medium, low, conflict, and uncertain answers using evidence composition rules.
 6. Answers refuse or mark unsupported claims when evidence is insufficient.
 7. Observability tracks freshness SLAs, pipeline SLAs, queue depth, errors, retries, dead letters, circuit breakers, structured logs, and alert escalation.
+8. Configuration and design changes are versioned, audited, diffable, reversible, and exportable/importable for environment promotion.
 
 **Dependencies:** Phases 1-5.
 
 ## Coverage Validation
 
-All 107 v1 requirements are mapped to exactly one phase.
+All 117 v1 requirements are mapped to exactly one phase.
 
 ---
 *Roadmap created: 2026-04-28*

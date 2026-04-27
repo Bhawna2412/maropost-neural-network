@@ -9,7 +9,7 @@ See: .planning/PROJECT.md (updated 2026-04-28)
 
 ## Current Status
 
-Project initialized and architecture-refined from the user brief, DOCX blueprint, referenced Vercel architecture page, Galaxy hub topology, Vanilla API v2 endpoint surface, and shared system architecture image. Planning artifacts are ready for Phase 1 discussion and planning.
+Project initialized and architecture-refined from the user brief, DOCX blueprint, referenced Vercel architecture page, Galaxy hub topology, Vanilla API v2 endpoint surface, shared system architecture image, and system-managed configuration/design-governance requirement. Planning artifacts are ready for Phase 1 discussion and planning.
 
 ## Active Phase
 
@@ -18,7 +18,7 @@ Project initialized and architecture-refined from the user brief, DOCX blueprint
 | Phase | 1 |
 | Name | Product Shell |
 | Status | Pending |
-| Goal | Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, Vanilla API v2 registry seed, product overview pages, and base link graph schema. |
+| Goal | Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, Vanilla API v2 registry seed, managed configuration foundation, product overview pages, and base link graph schema. |
 
 ## Memory
 
@@ -41,10 +41,12 @@ Project initialized and architecture-refined from the user brief, DOCX blueprint
 - MVP API groups include hierarchy (`/categories`, `/knowledge-bases`, `/knowledge-bases/{id}/navigation-tree`), articles/revisions/related links, discussions/comments/ideas, media/scrape/resources, search/tags, and governance/ops signals such as audit logs, webhooks, job queue health, analytics, reports, roles, and users where authorized.
 - Multimodal/NLP intake is required for text, links, screenshots/images, videos/transcripts, API examples, and conversation context. Preserve modality, source tier, extraction metadata, and evidence lineage.
 - Shared architecture image aligns with the plan: product shell branches, connector layer, processing layer, product intelligence layer, evidence tiers, admin/user consoles, intelligence outputs, and User Question -> Intent Router -> Tier-aware Retrieval -> Evidence Ranking -> Answer Generator flow.
+- The app must be manageable from within the system. Product data, source rules, connector policies, endpoint registry entries, navigation, dashboard panels, saved views, design tokens, themes, status colors, density, chart palettes, icons, and UI visibility rules should be admin-managed configuration, not hardcoded constants.
+- Configuration changes must be versioned, audited, previewable, reversible, RBAC-controlled, and exportable/importable for environment promotion.
 
 ## Next Command
 
 `$gsd-discuss-phase 1`
 
 ---
-*State updated: 2026-04-28 after API and multimodal refinement*
+*State updated: 2026-04-28 after system management and design governance refinement*

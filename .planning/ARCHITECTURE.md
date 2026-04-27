@@ -127,6 +127,7 @@ Confidence is evidence composition, not a generic score.
 5. Separate user answers from admin operations.
 6. Treat every product as reusable configuration.
 7. Store relationships, not just documents.
+8. Make data, ingestion, governance, navigation, dashboards, and design settings manageable from inside the system instead of hardcoding operational assumptions.
 
 ## Link Intelligence Layer
 
@@ -279,6 +280,26 @@ The shared loose architecture diagram fits the product model and should guide im
 - Intelligence outputs include product-aware answers, release-note drift detection, content-gap insights, module truth view, admin-approved resolved truth, and citation-backed responses.
 - The user-answer path is User Question -> Intent Router -> Tier-aware Retrieval -> Evidence Ranking -> Answer Generator.
 
+## System Management And Design Governance
+
+The application should be operated from within the system. Code should provide safe primitives, validation, rendering components, and platform rules; administrators should manage product data, ingestion behavior, governance policies, navigation, dashboards, and approved design settings as versioned configuration.
+
+Admin-managed configuration should include:
+
+- Product, branch, module, feature, task, role, source-family, source-purpose, evidence-tier, relationship-type, and confidence-rule definitions.
+- Connector definitions, endpoint registry entries, credential references, schedules, retry policies, freshness SLAs, crawl limits, and branch-specific ingestion policies.
+- Navigation structure, product page sections, dashboard panels, saved views, default filters, and role-based visibility rules.
+- Design tokens for theme, light/dark mode, status colors, density, spacing scale, chart palettes, icon mappings, and product/branch visual identity.
+
+Governance rules:
+
+1. Configuration must be stored in Postgres as versioned records, not scattered through frontend/backend constants.
+2. Critical platform behavior remains code-owned: authentication, permission enforcement, audit logging, validation, migrations, queue semantics, and evidence safety rules.
+3. Admin edits must be validated against schemas and guardrails before publish.
+4. High-impact changes should support draft, preview, publish, rollback, and audit history.
+5. RBAC must separate data configuration, ingestion configuration, governance policy editing, and design/UI configuration.
+6. Export/import or migration support should let environments promote approved configuration without manual recreation.
+
 ## Architecture Layers
 
 | Layer | Responsibility |
@@ -287,6 +308,7 @@ The shared loose architecture diagram fits the product model and should guide im
 | Feature & Task Intelligence | Models features, user tasks, UI journeys, permissions, common errors, role-specific needs, and known gaps. |
 | Link Intelligence | Stores hub links, canonical URLs, related links, module dependencies, cross-product dependencies, source references, and next-step links as graph relationships. |
 | API Source Contract | Registers Vanilla API v2 endpoint definitions, auth/permission metadata, connector ownership, and product/module/feature/task mapping targets. |
+| System Management | Stores admin-managed data configuration, ingestion configuration, governance policy settings, navigation, dashboard, and design-token configuration with validation and audit history. |
 | Connector | Fetches raw content per product and branch with isolated credentials and source-specific rules. |
 | Multimodal Intake | Normalizes text, URLs, images, screenshots, videos, transcripts, conversations, and API examples into source artifacts with modality metadata. |
 | Processing | Converts raw payloads through fetch, normalize, enrich, chunk, embed, and module mapping stages. |
@@ -352,12 +374,17 @@ Gap analysis should use at least these signals:
 ### Admin Console
 
 - Products and module management.
+- Managed configuration for products, branches, modules, features, tasks, roles, source families, evidence tiers, relationship types, and confidence rules.
 - Feature, task, UI path, and role-purpose mapping.
 - Connector configuration and 42-instance dashboard.
+- Connector policy, schedule, retry, freshness SLA, crawl-limit, and endpoint registry management.
 - Ingestion run monitoring.
 - Vanilla API v2 endpoint registry and connector coverage.
 - Source health dashboard.
 - Module policy editor.
+- Navigation, dashboard panel, saved view, default filter, and user-console visibility management.
+- Design-token management for theme, color modes, status colors, density, spacing, chart palettes, icons, and product/branch visual identity.
+- Draft, preview, publish, rollback, export, and import workflows for configuration.
 - Link relationship explorer and verification queue.
 - Gap review queue.
 - Truth conflict queue.
@@ -366,6 +393,8 @@ Gap analysis should use at least these signals:
 ## Data Model Groups
 
 - Core entities: organizations, products, product branches, modules, features, tasks, role profiles.
+- Managed configuration: config records, config versions, config drafts, config validation results, config publish events, config exports/imports.
+- Design system configuration: themes, design tokens, chart palettes, icon mappings, product/branch visual identity, UI density profiles.
 - Graph entities: knowledge nodes, relationship records, relationship verification events.
 - Ingestion: connectors, connector configs, ingestion runs, ingestion run steps.
 - Content: raw payloads, artifacts, artifact versions, chunks, chunk embeddings, modality metadata.

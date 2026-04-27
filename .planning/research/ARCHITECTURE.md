@@ -2,7 +2,7 @@
 
 ## System Shape
 
-Maropost Neural Network should be built as a Product Knowledge Operating System with explicit layers: source hierarchy, feature/task intelligence, role/source semantics, link intelligence, Vanilla API source contract, multimodal intake, connector, processing, storage, intelligence, truth/governance, application, and observability.
+Maropost Neural Network should be built as a Product Knowledge Operating System with explicit layers: source hierarchy, feature/task intelligence, role/source semantics, link intelligence, Vanilla API source contract, system management/design governance, multimodal intake, connector, processing, storage, intelligence, truth/governance, application, and observability.
 
 ## Major Components
 
@@ -13,6 +13,7 @@ Maropost Neural Network should be built as a Product Knowledge Operating System 
 | Role and source semantics | Stores role profiles, source purposes, and retrieval preferences for different user needs | Intent router, retrieval, answer layer |
 | Link intelligence | Stores hub links, canonical URLs, related article links, module dependencies, cross-product dependencies, release note links, training links, API documentation links, and next-step links as graph relationships | Search, answers, gap analysis, governance |
 | Vanilla API source contract | Stores API base URL, endpoint registry, endpoint groups, Bearer auth metadata, permission notes, last verification, and mapping targets | Source registry, connectors, admin console, developer retrieval |
+| System management and design governance | Stores admin-managed product/source/configuration, navigation, dashboard, theme, design-token, preview, versioning, and export/import settings | Admin console, application shell, audit, RBAC |
 | Multimodal intake | Normalizes text, links, images/screenshots, videos/transcripts, conversations, and API examples into artifacts with modality metadata | Processing pipeline, evidence store, intent router |
 | Source registry | Defines source families, roots, auth assumptions, priority, and crawl policy | Ingestion, governance |
 | Connector layer | Manages 42 product/branch connector instances with product-isolated credentials | Source registry, queue, raw payload store |
@@ -29,7 +30,7 @@ Maropost Neural Network should be built as a Product Knowledge Operating System 
 
 ## Data Flow
 
-1. Admin seeds Galaxy root and verified product hub links, then defines products, branches, modules, features, tasks, roles, source purposes, connector instances, and source roots.
+1. Admin seeds Galaxy root and verified product hub links, then defines products, branches, modules, features, tasks, roles, source purposes, connector instances, source roots, navigation, dashboards, and design settings through managed configuration.
 2. Vanilla API v2 is registered as `https://galaxy.maropost.com/api/v2` with Bearer auth metadata, endpoint groups, and permission notes.
 3. Galaxy navigation, product hub widgets, Categories, Knowledge Bases, Knowledge Base Navigation, Articles, Article Revisions, Discussions, Comments, Media, Search, Tags, Audit Logs, and Webhooks are parsed where authorized to discover hierarchy and relationships.
 4. Connectors fetch source content, store immutable raw payloads, and publish queue events.
@@ -39,7 +40,8 @@ Maropost Neural Network should be built as a Product Knowledge Operating System 
 8. Chunking creates branch-specific and modality-specific chunks with citations, evidence tiers, freshness, confidence, and module/feature/task metadata.
 9. Embeddings are generated and stored for vector retrieval with product/branch/module/feature/task/modality filters.
 10. User queries run through multimodal intent routing, role-aware retrieval, tier-aware retrieval, evidence ranking, and cited answer generation.
-11. Gap, drift, and governance services inspect release changes, KB claims, feature/task coverage, API drift, multimodal observations, freshness, feedback, conflicts, and evidence quality.
+11. Configuration and design changes are versioned, validated, audited, previewed, published, rolled back, and exported/imported through admin workflows.
+12. Gap, drift, and governance services inspect release changes, KB claims, feature/task coverage, API drift, multimodal observations, freshness, feedback, conflicts, and evidence quality.
 
 ## Suggested Build Order
 

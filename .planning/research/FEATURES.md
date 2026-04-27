@@ -55,6 +55,15 @@
 - Conversation-turn preservation for community/support/assistant contexts.
 - Modality-aware chunks, embeddings, citations, evidence tiers, and confidence handling.
 
+### System Management And Design Governance
+
+- Admin-managed records for products, branches, modules, features, tasks, roles, source families, evidence tiers, relationship types, and confidence rules.
+- Admin-managed connector definitions, endpoint registry entries, credential references, schedules, retry policies, freshness SLAs, crawl limits, and ingestion policies.
+- Admin-managed navigation, product page sections, dashboard panels, saved views, default filters, and role-based visibility.
+- Admin-managed design tokens for themes, light/dark mode, status colors, density, spacing scale, chart palettes, icon mappings, and product/branch visual identity.
+- Versioned, audited, previewable, reversible configuration with draft/publish flow and export/import support.
+- Guardrails that keep critical platform behavior in code while allowing operational settings to evolve inside the app.
+
 ### Recursive Ingestion
 
 - Source families for Galaxy Help Articles, Release Notes, API Documentation, Training/Videos, Resources & Blogs, Community Discussions, Product Ideas, and UAT/Product Observations.
@@ -94,6 +103,7 @@
 - Link-aware product intelligence instead of URL-only navigation.
 - Governance-first citations that explain source family and trust level.
 - UAT/Product Observations as a feedback channel for real product/documentation gaps.
+- In-app system management so admins can evolve data, ingestion behavior, navigation, dashboards, and approved design settings without developer-only releases.
 
 ## Anti-Features
 
@@ -101,6 +111,7 @@
 - Generic answers that ignore role, feature, task, UI path, permissions, or source purpose.
 - Undifferentiated ingestion where community posts carry the same authority as official documentation.
 - Storing important relationships only as plain URL strings.
+- Hardcoding products, modules, connector rules, dashboards, themes, or design tokens that should be admin-managed.
 - A single mixed console where admin governance tasks interrupt user search workflows.
 - Manual-only source mapping with no health visibility.
 
@@ -112,7 +123,8 @@
 4. Link graph schema must exist before ingestion starts emitting canonical, related, module, and cross-product relationships.
 5. API source contract and endpoint registry must exist before API-backed ingestion can be governed.
 6. Multimodal artifact metadata must exist before OCR, transcript, link scrape, or conversation evidence is indexed.
-7. Source registry and branch hub discovery must exist before recursive ingestion can be governed.
-8. Ingestion and chunking must exist before search and citations.
-9. Source health and link verification must exist before gap analysis is trustworthy.
-10. Admin/user console separation should be present before workflows become complex.
+7. Managed configuration schema must exist before admin screens start editing products, source rules, connector behavior, navigation, dashboards, or design settings.
+8. Source registry and branch hub discovery must exist before recursive ingestion can be governed.
+9. Ingestion and chunking must exist before search and citations.
+10. Source health and link verification must exist before gap analysis is trustworthy.
+11. Admin/user console separation should be present before workflows become complex.
