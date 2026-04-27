@@ -2,13 +2,15 @@
 
 ## System Shape
 
-Maropost Neural Network should be built as a product intelligence operating system with explicit layers: source hierarchy, link intelligence, connector, processing, storage, intelligence, truth/governance, application, and observability.
+Maropost Neural Network should be built as a Product Knowledge Operating System with explicit layers: source hierarchy, feature/task intelligence, role/source semantics, link intelligence, connector, processing, storage, intelligence, truth/governance, application, and observability.
 
 ## Major Components
 
 | Component | Responsibility | Talks To |
 |-----------|----------------|----------|
 | Product taxonomy | Stores products, modules, hierarchy, aliases, and source mapping rules | Admin console, ingestion, search |
+| Feature and task intelligence | Stores features, user tasks, UI paths, permissions, common errors, article sections, and known gaps | Search, answers, gap analysis, admin console |
+| Role and source semantics | Stores role profiles, source purposes, and retrieval preferences for different user needs | Intent router, retrieval, answer layer |
 | Link intelligence | Stores hub links, canonical URLs, related article links, module dependencies, cross-product dependencies, release note links, training links, API documentation links, and next-step links as graph relationships | Search, answers, gap analysis, governance |
 | Source registry | Defines source families, roots, auth assumptions, priority, and crawl policy | Ingestion, governance |
 | Connector layer | Manages 42 product/branch connector instances with product-isolated credentials | Source registry, queue, raw payload store |
@@ -25,14 +27,14 @@ Maropost Neural Network should be built as a product intelligence operating syst
 
 ## Data Flow
 
-1. Admin defines products, branches, modules, source families, connector instances, and source roots.
+1. Admin defines products, branches, modules, features, tasks, roles, source purposes, connector instances, and source roots.
 2. Connectors fetch source content, store immutable raw payloads, and publish queue events.
 3. Processing workers normalize payloads into canonical artifacts with version history and content hashes.
-4. Enrichment extracts headings, module candidates, references, keywords, and KB claims.
-5. Chunking creates branch-specific chunks with citations, evidence tiers, freshness, confidence, and module metadata.
-6. Embeddings are generated and stored for vector retrieval with product/branch/module filters.
-7. User queries run through intent routing, tier-aware retrieval, evidence ranking, and cited answer generation.
-8. Gap, drift, and governance services inspect release changes, KB claims, freshness, feedback, conflicts, and evidence quality.
+4. Enrichment extracts headings, sections, feature candidates, task candidates, UI paths, module candidates, references, keywords, and KB claims.
+5. Chunking creates branch-specific chunks with citations, evidence tiers, freshness, confidence, and module/feature/task metadata.
+6. Embeddings are generated and stored for vector retrieval with product/branch/module/feature/task filters.
+7. User queries run through intent routing, role-aware retrieval, tier-aware retrieval, evidence ranking, and cited answer generation.
+8. Gap, drift, and governance services inspect release changes, KB claims, feature/task coverage, freshness, feedback, conflicts, and evidence quality.
 
 ## Suggested Build Order
 
@@ -50,5 +52,5 @@ Keep raw source capture, normalized document records, and chunk records separate
 Preserve the ontology spine everywhere:
 
 ```text
-Maropost -> Product -> Branch -> Module -> Folder -> Article -> Chunk -> Evidence -> Truth
+Maropost -> Product -> Branch -> Module -> Feature -> Task -> Folder -> Article -> Section -> Chunk -> Evidence -> Truth
 ```

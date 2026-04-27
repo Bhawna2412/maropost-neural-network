@@ -2,13 +2,13 @@
 
 ## What This Is
 
-Maropost Neural Network is an AI-powered Product Documentation Intelligence Engine for Maropost. It converts fragmented product knowledge into a structured, searchable, evidence-backed product brain across Commerce Cloud, Marketing Cloud, Merchandising Cloud, Service Cloud, Neto by Maropost, and Retail Express by Maropost.
+Maropost Neural Network is an AI-powered Product Knowledge Operating System for Maropost. It converts fragmented product knowledge into a structured, searchable, evidence-backed product brain across Commerce Cloud, Marketing Cloud, Merchandising Cloud, Service Cloud, Neto by Maropost, and Retail Express by Maropost.
 
-This is not a chatbot project. It is a product intelligence operating system that understands Maropost products, branches, modules, features, graph relationships, source evidence, knowledge gaps, stale documentation, and governed truth.
+This is not a chatbot. This is not only documentation search. It understands what exists, where it exists, what changed, what is outdated, what is connected, and what evidence proves it.
 
 ## Core Value
 
-Every Maropost product answer can be traced from product hierarchy through source evidence to governed truth, so users get fast answers and admins can prove what is current, stale, missing, or conflicting.
+Maropost Neural Network should become the internal product brain that knows every product, every module, every feature, every source, every change, and every gap - with evidence.
 
 ## Requirements
 
@@ -18,8 +18,11 @@ Every Maropost product answer can be traced from product hierarchy through sourc
 
 ### Active
 
-- [ ] Implement the ontology spine: Maropost -> Product -> Branch -> Module -> Folder -> Article -> Chunk -> Evidence -> Truth.
+- [ ] Implement the ontology spine: Maropost -> Product -> Branch -> Module -> Feature -> Task -> Folder -> Article -> Section -> Chunk -> Evidence -> Truth.
 - [ ] Build the six-product hierarchy and universal branch template.
+- [ ] Implement Feature and Task/User Journey layers so the system understands user goals, UI paths, steps, permissions, common errors, and expected results.
+- [ ] Implement Role Awareness for merchants, store staff, admins, developers, support agents, technical writers, product managers, customer success, and future customers.
+- [ ] Implement Source Purpose and Confidence Logic so each answer reflects source authority, source intent, freshness, agreement, conflict, and uncertainty.
 - [ ] Implement a Link Intelligence Layer that stores hub links, canonical URLs, related links, module links, source links, cross-product dependencies, and suggested next steps as graph relationship records.
 - [ ] Implement recursive ingestion connectors and event-driven processing.
 - [ ] Preserve immutable raw payloads, canonical artifacts, artifact versions, chunks, embeddings, and evidence records.
@@ -42,7 +45,7 @@ The product exists to make Maropost product knowledge navigable and trustworthy 
 
 Core sources include Galaxy Help Articles, Release Notes, API Documentation, Resources & Blogs, Community Discussions, Product Ideas, Training Videos, future internal structured notes, and UAT observations/screenshots. These sources differ in reliability, structure, freshness, and intent, so ingestion must preserve source identity and governance metadata rather than flattening everything into anonymous text.
 
-The architecture follows the blueprint from `/Users/0441mpind/Desktop/maropost-knowledge-universe-blueprint.docx` and the referenced Vercel architecture page. The key structural idea is a layered system: source hierarchy, link intelligence, connector, processing, storage, intelligence, truth/governance, application, and observability.
+The architecture follows the blueprint from `/Users/0441mpind/Desktop/maropost-knowledge-universe-blueprint.docx` and the referenced Vercel architecture page. The key structural idea is a layered system: source hierarchy, feature/task intelligence, role awareness, source purpose, link intelligence, connector, processing, storage, intelligence, truth/governance, application, and observability.
 
 The MVP is a clean foundation: product hierarchy engine, recursive ingestion connectors, artifact and chunk pipeline, search with citations, product-aware answer engine, admin console, source health dashboard, and stale-documentation gap analyzer. Later intelligence layers should build on this foundation instead of bypassing it.
 
@@ -51,7 +54,12 @@ Target stack: React + Vite + TypeScript frontend, Node.js + TypeScript backend, 
 ## Constraints
 
 - **Source fidelity**: Every searchable chunk and answer must retain source URL, source family, product, module, and citation metadata - trust depends on traceability.
-- **Ontology spine**: Every component must trace lineage through Maropost -> Product -> Branch -> Module -> Folder -> Article -> Chunk -> Evidence -> Truth.
+- **Product identity**: This is a Product Knowledge Operating System, not a chatbot and not only documentation search.
+- **Ontology spine**: Every component must trace lineage through Maropost -> Product -> Branch -> Module -> Feature -> Task -> Folder -> Article -> Section -> Chunk -> Evidence -> Truth.
+- **Feature/task cognition**: Users ask about tasks and features, not article names; feature and task records must be first-class.
+- **Role awareness**: Same feature, different answer; developer, store staff, support, writer, product, admin, and customer-success questions need different evidence emphasis.
+- **Source purpose**: Help articles explain how, release notes explain what changed, API docs define technical behavior, training teaches workflows, community shows confusion, ideas show demand, resources educate, and UAT/screenshots prove behavior.
+- **Confidence logic**: High confidence requires agreeing evidence across strong source types; stale or low-authority-only evidence must be marked as low confidence or conflict.
 - **Link intelligence**: Links must be graph relationships with `from_node`, `to_node`, `relationship_type`, `source`, `confidence`, `created_at`, and `last_verified_at`; do not model important links as plain URL strings only.
 - **Product hierarchy**: Content must map to products, branches, modules, folders, articles, chunks, and evidence records - cross-product search and gap analysis depend on structured taxonomy.
 - **Governance**: Conflicting or weakly sourced information must be flagged, not silently blended - the platform is a truth-governed knowledge layer.
@@ -71,6 +79,8 @@ Target stack: React + Vite + TypeScript frontend, Node.js + TypeScript backend, 
 | Use Node.js + TypeScript, Postgres, Redis, and vector retrieval | User specified the backend, database, queue, and search direction for the platform foundation | - Pending |
 | Follow the layered architecture from the blueprint and Vercel reference | The platform needs explicit source hierarchy, link intelligence, connector, processing, storage, intelligence, governance, application, and observability boundaries | - Pending |
 | Add Link Intelligence as a first-class graph layer | Hub links, branch links, canonical URLs, related links, module dependencies, cross-product dependencies, source references, and next-step suggestions must be queryable relationships, not plain URL fields | - Pending |
+| Add Feature and Task/User Journey layers | Product answers need to resolve user goals, features, UI paths, steps, permissions, common errors, and evidence instead of only matching article names | - Pending |
+| Add Role Awareness, Source Purpose, and Confidence Logic | Same feature needs different evidence and answer framing depending on role, source intent, freshness, agreement, and conflicts | - Pending |
 
 ## Evolution
 
@@ -90,4 +100,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-04-28 after Link Intelligence refinement*
+*Last updated: 2026-04-28 after Product Knowledge OS refinement*

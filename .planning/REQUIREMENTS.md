@@ -1,7 +1,7 @@
 # Requirements: Maropost Neural Network
 
 **Defined:** 2026-04-28
-**Core Value:** Every Maropost product answer can be traced from product hierarchy through source evidence to governed truth, so users get fast answers and admins can prove what is current, stale, missing, or conflicting.
+**Core Value:** Maropost Neural Network should become the internal product brain that knows every product, every module, every feature, every source, every change, and every gap - with evidence.
 
 ## v1 Requirements
 
@@ -13,6 +13,34 @@
 - [ ] **SHELL-04**: Admin can define modules per product and associate modules with branch/folder/article paths.
 - [ ] **SHELL-05**: User can view product cards with branch counts and source health indicators.
 - [ ] **SHELL-06**: User can navigate to product overview pages through a fast React + Vite + TypeScript shell.
+
+### Feature And Task Intelligence
+
+- [ ] **FTI-01**: System models features beneath modules as first-class graph nodes.
+- [ ] **FTI-02**: Feature records can link to user tasks, UI paths, help articles, release notes, API endpoints, training videos, and known gaps.
+- [ ] **FTI-03**: System models user tasks as first-class records with goal, user role, starting point, UI navigation path, steps, expected result, permissions, common errors, related articles, and evidence.
+- [ ] **FTI-04**: System supports sections beneath articles so chunks can trace to article sections, not only whole articles.
+- [ ] **FTI-05**: Enrichment can infer feature and task candidates from headings, article text, UI labels, category paths, release changes, API endpoints, and training content.
+- [ ] **FTI-06**: Admin can inspect and correct feature, task, UI path, and known-gap mappings.
+- [ ] **FTI-07**: User-facing search and answers can resolve questions by feature and task, not only product/module/article.
+- [ ] **FTI-08**: Gap analysis can identify missing or stale documentation at the feature and task level.
+
+### Role And Source Semantics
+
+- [ ] **ROLE-01**: System supports role profiles for merchant, store staff, admin, developer, support agent, technical writer, product manager, customer success, and future customer.
+- [ ] **ROLE-02**: Intent routing detects or accepts the user's role and uses it to shape retrieval and answer framing.
+- [ ] **ROLE-03**: Developer questions prioritize API documentation and technical contracts.
+- [ ] **ROLE-04**: Store staff and merchant questions prioritize operational steps, UI paths, permissions, expected results, and common errors.
+- [ ] **ROLE-05**: Technical writer questions prioritize stale articles, missing coverage, source conflicts, and documentation gaps.
+- [ ] **ROLE-06**: Admin questions prioritize configuration, permissions, connectors, source health, and governance.
+- [ ] **SRCSEM-01**: System stores source purpose metadata for each source family.
+- [ ] **SRCSEM-02**: Source purpose rules distinguish Help Articles as how-to guidance, Release Notes as change evidence, API Docs as technical contract, Training Videos as guided workflows, Community as confusion/pain signal, Product Ideas as demand/future signal, Resources & Blogs as education, and UAT/Screenshots as behavior proof.
+- [ ] **CONF-01**: System computes confidence using evidence composition, not only semantic similarity.
+- [ ] **CONF-02**: System marks high confidence when help article, release note, and UAT/product behavior evidence agree.
+- [ ] **CONF-03**: System marks medium confidence when only current help article evidence supports an answer.
+- [ ] **CONF-04**: System marks low confidence when evidence is community-only, idea-only, stale, or weakly sourced.
+- [ ] **CONF-05**: System marks conflict when release notes indicate changed behavior while KB/help content still describes old behavior.
+- [ ] **CONF-06**: Answers expose uncertainty when confidence is low or sources conflict.
 
 ### Link Intelligence Graph
 
@@ -131,6 +159,28 @@
 | SHELL-04 | Phase 1 | Pending |
 | SHELL-05 | Phase 1 | Pending |
 | SHELL-06 | Phase 1 | Pending |
+| FTI-01 | Phase 1 | Pending |
+| FTI-02 | Phase 1 | Pending |
+| FTI-03 | Phase 1 | Pending |
+| FTI-04 | Phase 1 | Pending |
+| FTI-05 | Phase 2 | Pending |
+| FTI-06 | Phase 4 | Pending |
+| FTI-07 | Phase 3 | Pending |
+| FTI-08 | Phase 5 | Pending |
+| ROLE-01 | Phase 1 | Pending |
+| ROLE-02 | Phase 3 | Pending |
+| ROLE-03 | Phase 3 | Pending |
+| ROLE-04 | Phase 3 | Pending |
+| ROLE-05 | Phase 5 | Pending |
+| ROLE-06 | Phase 4 | Pending |
+| SRCSEM-01 | Phase 1 | Pending |
+| SRCSEM-02 | Phase 1 | Pending |
+| CONF-01 | Phase 6 | Pending |
+| CONF-02 | Phase 6 | Pending |
+| CONF-03 | Phase 6 | Pending |
+| CONF-04 | Phase 6 | Pending |
+| CONF-05 | Phase 6 | Pending |
+| CONF-06 | Phase 6 | Pending |
 | LINK-01 | Phase 1 | Pending |
 | LINK-02 | Phase 1 | Pending |
 | LINK-03 | Phase 1 | Pending |
@@ -190,10 +240,10 @@
 | OBS-04 | Phase 6 | Pending |
 
 **Coverage:**
-- v1 requirements: 63 total
-- Mapped to phases: 63
+- v1 requirements: 85 total
+- Mapped to phases: 85
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-04-28*
-*Last updated: 2026-04-28 after Link Intelligence refinement*
+*Last updated: 2026-04-28 after Product Knowledge OS refinement*

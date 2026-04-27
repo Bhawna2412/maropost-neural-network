@@ -4,7 +4,7 @@
 
 See: .planning/PROJECT.md (updated 2026-04-28)
 
-**Core value:** Every Maropost product answer can be traced from product hierarchy through source evidence to governed truth, so users get fast answers and admins can prove what is current, stale, missing, or conflicting.
+**Core value:** Maropost Neural Network should become the internal product brain that knows every product, every module, every feature, every source, every change, and every gap - with evidence.
 **Current focus:** Phase 1 - Product Shell
 
 ## Current Status
@@ -18,12 +18,17 @@ Project initialized and architecture-refined from the user brief, DOCX blueprint
 | Phase | 1 |
 | Name | Product Shell |
 | Status | Pending |
-| Goal | Establish the React/Vite product shell, Galaxy root, six products, universal branches, modules, product overview pages, and base link graph schema. |
+| Goal | Establish the React/Vite product shell, Galaxy root, six products, universal branches, modules, features, tasks, role/source semantics, product overview pages, and base link graph schema. |
 
 ## Memory
 
-- This is a product intelligence operating system, not a chatbot project.
-- The ontology spine is Maropost -> Product -> Branch -> Module -> Folder -> Article -> Chunk -> Evidence -> Truth.
+- This is a Product Knowledge Operating System, not a chatbot and not only documentation search.
+- The ontology spine is Maropost -> Product -> Branch -> Module -> Feature -> Task -> Folder -> Article -> Section -> Chunk -> Evidence -> Truth.
+- The core thinking model is Product -> Branch -> Module -> Feature -> Task -> Article -> Section -> Chunk -> Evidence -> Answer.
+- Feature and Task/User Journey layers are first-class. Tasks include goal, role, starting point, UI path, steps, expected result, permissions, common errors, related articles, and evidence.
+- Role awareness is required: merchant, store staff, admin, developer, support agent, technical writer, product manager, customer success, and future customer.
+- Source purpose is required: Help Articles explain how, Release Notes explain what changed, API Docs define technical contracts, Training teaches workflows, Community shows confusion, Product Ideas show demand, Resources/Blogs educate, and UAT/Screenshots prove behavior.
+- Confidence logic is evidence composition: high when Help + Release Note + UAT agree, medium for current Help-only, low for community/idea/stale-only, conflict when release notes changed but KB is old.
 - Link intelligence is a first-class graph layer. Do not store hub links, branch links, canonical URLs, related article links, module links, cross-product dependencies, release note links, training links, API doc links, or suggested next steps only as plain URLs.
 - Link relationship records require `from_node`, `to_node`, `relationship_type`, `source`, `confidence`, `created_at`, and `last_verified_at`.
 - MVP foundation emphasizes product hierarchy engine, recursive ingestion connectors, artifact/chunk pipeline, search with citations, product-aware answer engine, admin console, source health dashboard, and stale-documentation gap analyzer.
@@ -36,4 +41,4 @@ Project initialized and architecture-refined from the user brief, DOCX blueprint
 `$gsd-discuss-phase 1`
 
 ---
-*State updated: 2026-04-28 after Link Intelligence refinement*
+*State updated: 2026-04-28 after Product Knowledge OS refinement*

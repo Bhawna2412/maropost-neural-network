@@ -6,7 +6,13 @@ Build a TypeScript-first product intelligence operating system with React + Vite
 
 ## Table Stakes
 
-- Ontology spine: Maropost -> Product -> Branch -> Module -> Folder -> Article -> Chunk -> Evidence -> Truth.
+- Product identity: a Product Knowledge Operating System, not a chatbot and not only documentation search.
+- Ontology spine: Maropost -> Product -> Branch -> Module -> Feature -> Task -> Folder -> Article -> Section -> Chunk -> Evidence -> Truth.
+- Core thinking model: Product -> Branch -> Module -> Feature -> Task -> Article -> Section -> Chunk -> Evidence -> Answer.
+- Feature and Task/User Journey layers with goals, roles, UI paths, steps, permissions, common errors, related content, and evidence.
+- Role awareness for merchant, store staff, admin, developer, support agent, technical writer, product manager, customer success, and future customer.
+- Source purpose rules for Help Articles, Release Notes, API Docs, Training Videos, Community, Product Ideas, Resources/Blogs, and UAT/Screenshots.
+- Confidence logic based on evidence composition, freshness, agreement, and conflict.
 - Link Intelligence Layer: hub links, branch links, canonical URLs, related article links, module-to-module links, cross-product links, release note links, training links, API documentation links, and suggested next-step links must be typed graph relationships.
 - Product hierarchy and module mapping for the six primary Maropost products.
 - Universal seven-branch template per product, producing a 42-connector-instance model when fully configured.
@@ -19,16 +25,16 @@ Build a TypeScript-first product intelligence operating system with React + Vite
 
 ## Watch Out For
 
-The main risk is building a convincing AI search demo before the evidence and relationship layers are reliable. The roadmap should force ontology, link relationships, connector boundaries, ingestion state, artifact/chunk lineage, citation metadata, evidence tiers, and source health to exist before answer generation, gap analysis, and truth resolution are treated as complete.
+The main risk is building a convincing AI search demo before the feature/task, role/source, evidence, and relationship layers are reliable. The roadmap should force ontology, feature/task records, source purpose, role-aware retrieval, confidence logic, link relationships, connector boundaries, ingestion state, artifact/chunk lineage, citation metadata, evidence tiers, and source health to exist before answer generation, gap analysis, and truth resolution are treated as complete.
 
 ## Roadmap Implications
 
-1. Start with Product Shell: React/Vite app, Galaxy root, products, branches, modules, overview pages, and base link graph schema.
-2. Build Recursive Hierarchy And Ingestion: connectors, raw payloads, artifacts, chunks, embeddings, module mapping, link extraction, retries, and DLQs.
-3. Add Search And Explorer: faceted search, link-aware explorer, citations, product-aware answer generation, suggested next steps, and feedback.
-4. Build Full Connector Suite And Admin Console: all source branch types, source health, link verification, ingestion monitoring, RBAC.
-5. Add Gap Analyzer And Drift Detection from release notes, KB claims, cross-product dependencies, feedback, no-result searches, and freshness/link drift.
-6. Finish Truth Governance And Observability: evidence ranking, module policies, conflicts, resolved truth records, SLAs, structured logs, alerting, and audit trails.
+1. Start with Product Shell: React/Vite app, Galaxy root, products, branches, modules, features, tasks, roles, source purposes, overview pages, and base link graph schema.
+2. Build Recursive Hierarchy And Ingestion: connectors, raw payloads, artifacts, sections, chunks, embeddings, module/feature/task mapping, link extraction, retries, and DLQs.
+3. Add Search And Explorer: faceted feature/task search, role-aware retrieval, link-aware explorer, citations, product-aware answer generation, suggested next steps, and feedback.
+4. Build Full Connector Suite And Admin Console: all source branch types, source health, feature/task correction, link verification, ingestion monitoring, RBAC.
+5. Add Gap Analyzer And Drift Detection from release notes, KB claims, feature/task gaps, cross-product dependencies, feedback, no-result searches, and freshness/link drift.
+6. Finish Truth Governance And Observability: confidence logic, evidence ranking, module policies, conflicts, resolved truth records, SLAs, structured logs, alerting, and audit trails.
 
 ---
 *Research synthesized: 2026-04-28*

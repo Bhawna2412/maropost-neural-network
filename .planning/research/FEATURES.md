@@ -8,6 +8,19 @@
 - Module mapping beneath each product.
 - Source-to-product and source-to-module assignment.
 
+### Feature And Task Intelligence
+
+- Feature records beneath modules with links to user tasks, UI paths, help articles, release notes, API endpoints, training videos, and known gaps.
+- Task records with goal, user role, starting point, UI navigation path, steps, expected result, permissions, common errors, related articles, and evidence.
+- Section records beneath articles so chunks can trace to the exact section that supports an answer.
+- Feature/task inference from headings, UI labels, category paths, release changes, API endpoints, and training content.
+
+### Role And Source Semantics
+
+- Role-aware retrieval and answer framing for merchant, store staff, admin, developer, support agent, technical writer, product manager, customer success, and future customer.
+- Source purpose rules for how-to, change evidence, technical contract, guided learning, pain/confusion, demand signal, education, and product behavior proof.
+- Confidence logic that distinguishes high, medium, low, conflict, and uncertain answers based on evidence composition.
+
 ### Link Intelligence
 
 - Graph relationship records for product root hub links, branch hub links, canonical URLs, related article links, module-to-module links, cross-product links, release note links, training links, API documentation links, and suggested next-step links.
@@ -48,6 +61,8 @@
 ## Differentiators
 
 - Documentation gap analysis that identifies missing modules, weak coverage, outdated pages, and conflicting source claims.
+- Feature/task-aware answers instead of article-name matching.
+- Role-aware answers that adapt to developer, store staff, admin, support, writer, product, and customer-success needs.
 - Product hierarchy-aware intelligence instead of a flat document search index.
 - Link-aware product intelligence instead of URL-only navigation.
 - Governance-first citations that explain source family and trust level.
@@ -56,6 +71,7 @@
 ## Anti-Features
 
 - Anonymous AI answers without citations.
+- Generic answers that ignore role, feature, task, UI path, permissions, or source purpose.
 - Undifferentiated ingestion where community posts carry the same authority as official documentation.
 - Storing important relationships only as plain URL strings.
 - A single mixed console where admin governance tasks interrupt user search workflows.
@@ -64,8 +80,10 @@
 ## Feature Dependencies
 
 1. Product taxonomy must exist before useful ingestion mapping.
-2. Link graph schema must exist before ingestion starts emitting canonical, related, module, and cross-product relationships.
-3. Source registry must exist before recursive ingestion can be governed.
-4. Ingestion and chunking must exist before search and citations.
-5. Source health and link verification must exist before gap analysis is trustworthy.
-6. Admin/user console separation should be present before workflows become complex.
+2. Feature/task schema must exist before enrichment starts inferring user journeys from documentation.
+3. Role and source-purpose metadata must exist before retrieval can provide role-appropriate answers.
+4. Link graph schema must exist before ingestion starts emitting canonical, related, module, and cross-product relationships.
+5. Source registry must exist before recursive ingestion can be governed.
+6. Ingestion and chunking must exist before search and citations.
+7. Source health and link verification must exist before gap analysis is trustworthy.
+8. Admin/user console separation should be present before workflows become complex.
