@@ -2,7 +2,7 @@
 
 ## System Shape
 
-Maropost Neural Network should be built as a governed ingestion and retrieval platform.
+Maropost Neural Network should be built as a product intelligence operating system with eight explicit layers: source hierarchy, connector, processing, storage, intelligence, truth/governance, application, and observability.
 
 ## Major Components
 
@@ -10,36 +10,44 @@ Maropost Neural Network should be built as a governed ingestion and retrieval pl
 |-----------|----------------|----------|
 | Product taxonomy | Stores products, modules, hierarchy, aliases, and source mapping rules | Admin console, ingestion, search |
 | Source registry | Defines source families, roots, auth assumptions, priority, and crawl policy | Ingestion, governance |
-| Recursive ingestion engine | Discovers source pages, captures raw content, records crawl runs and failures | Source registry, raw store, parser |
-| Normalization and chunking | Converts source content into structured chunks with metadata and citations | Raw store, metadata DB, vector index |
+| Connector layer | Manages 42 product/branch connector instances with product-isolated credentials | Source registry, queue, raw payload store |
+| Recursive ingestion engine | Discovers source pages, captures raw content, records crawl runs and failures | Source registry, raw payload store, event bus |
+| Processing pipeline | Runs normalize, enrich, chunk, embed, and module mapping stages | Raw store, artifact store, chunk store, vector index |
 | Search/retrieval API | Runs keyword, filtered, and semantic retrieval over chunks | User console, AI answer layer |
 | Citation answer layer | Produces grounded answers using retrieved chunks only | Search API, user console |
 | Source health service | Computes coverage, freshness, failures, duplicate content, and unmapped content | Admin console |
-| Gap analysis service | Finds missing, stale, conflicting, or weakly sourced knowledge by product/module/source | Admin console |
-| Governance rules | Encodes source priority, confidence, conflict handling, and visibility rules | Search, answer layer, gap analysis |
+| Gap and drift service | Finds missing, stale, conflicting, weakly sourced, or policy-drifted knowledge | Admin console, intelligence layer |
+| Truth governance | Encodes evidence tiers, source priority, module policies, conflict handling, human approvals, and resolved truth records | Search, answer layer, gap analysis |
+| Observability | Tracks freshness SLAs, pipeline SLAs, queues, retries, dead letters, circuit breakers, logs, alerts, and audit events | Admin console, operations |
 | Admin console | Manages sources, mappings, crawl runs, health, and governance | Platform APIs |
 | User console | Provides product/module browsing, search, and cited answers | Search and answer APIs |
 
 ## Data Flow
 
-1. Admin defines products, modules, source families, and source roots.
-2. Ingestion runs recursively discover source pages and record crawl metadata.
-3. Parsers normalize source pages into canonical documents.
-4. Chunking splits canonical documents into retrieval units with citations and taxonomy metadata.
-5. Search indexes chunks for filtered keyword and semantic retrieval.
-6. User queries retrieve cited chunks and optionally generate grounded answers.
-7. Health and gap analysis inspect ingestion output, mapping coverage, freshness, and conflicts.
+1. Admin defines products, branches, modules, source families, connector instances, and source roots.
+2. Connectors fetch source content, store immutable raw payloads, and publish queue events.
+3. Processing workers normalize payloads into canonical artifacts with version history and content hashes.
+4. Enrichment extracts headings, module candidates, references, keywords, and KB claims.
+5. Chunking creates branch-specific chunks with citations, evidence tiers, freshness, confidence, and module metadata.
+6. Embeddings are generated and stored for vector retrieval with product/branch/module filters.
+7. User queries run through intent routing, tier-aware retrieval, evidence ranking, and cited answer generation.
+8. Gap, drift, and governance services inspect release changes, KB claims, freshness, feedback, conflicts, and evidence quality.
 
 ## Suggested Build Order
 
-1. Product taxonomy and source registry.
-2. Recursive ingestion run model and source adapters.
-3. Normalization, chunking, and citation metadata.
-4. Source health dashboard.
-5. User search with citations.
-6. Admin/user console separation.
-7. Gap analysis and truth governance refinement.
+1. Product Shell.
+2. Recursive Hierarchy And Ingestion.
+3. Search And Explorer.
+4. Full Connector Suite And Admin Console.
+5. Gap Analyzer And Drift Detection.
+6. Truth Governance And Observability.
 
 ## Boundary Notes
 
 Keep raw source capture, normalized document records, and chunk records separate. Raw capture helps debugging, normalized documents preserve source-level meaning, and chunks support retrieval.
+
+Preserve the ontology spine everywhere:
+
+```text
+Maropost -> Product -> Branch -> Module -> Folder -> Article -> Chunk -> Evidence -> Truth
+```

@@ -2,13 +2,13 @@
 
 ## What This Is
 
-Maropost Neural Network is an AI-powered product documentation intelligence platform for Maropost products. It ingests Galaxy and related product knowledge sources recursively, preserves product hierarchy and module mapping, and gives users searchable, cited, governed answers across Commerce Cloud, Marketing Cloud, Merchandising Cloud, Service Cloud, Neto by Maropost, and Retail Express by Maropost.
+Maropost Neural Network is an AI-powered Product Documentation Intelligence Engine for Maropost. It converts fragmented product knowledge into a structured, searchable, evidence-backed product brain across Commerce Cloud, Marketing Cloud, Merchandising Cloud, Service Cloud, Neto by Maropost, and Retail Express by Maropost.
 
-The platform separates administrative source/governance workflows from end-user discovery workflows so the documentation foundation can be maintained, audited, and trusted as product knowledge changes.
+This is not a chatbot project. It is a product intelligence operating system that understands Maropost products, branches, modules, features, source evidence, knowledge gaps, stale documentation, and governed truth.
 
 ## Core Value
 
-Users can find trustworthy, cited Maropost product knowledge across products and modules while admins can prove where that knowledge came from and where it is missing.
+Every Maropost product answer can be traced from product hierarchy through source evidence to governed truth, so users get fast answers and admins can prove what is current, stale, missing, or conflicting.
 
 ## Requirements
 
@@ -18,37 +18,44 @@ Users can find trustworthy, cited Maropost product knowledge across products and
 
 ### Active
 
-- [ ] Model the Maropost product hierarchy for all primary products.
-- [ ] Recursively ingest Galaxy source branches and related documentation sources.
-- [ ] Normalize source content into chunks with source metadata, product/module mapping, and citations.
-- [ ] Track source health, ingestion coverage, freshness, and failures.
-- [ ] Provide search and answer retrieval with visible citations.
-- [ ] Provide gap analysis that identifies missing, stale, conflicting, or weakly sourced documentation.
-- [ ] Separate admin console workflows from user-facing search and discovery workflows.
-- [ ] Establish truth governance so source priority, citation confidence, and content conflicts are explicit.
+- [ ] Implement the ontology spine: Maropost -> Product -> Branch -> Module -> Folder -> Article -> Chunk -> Evidence -> Truth.
+- [ ] Build the six-product hierarchy and universal branch template.
+- [ ] Implement recursive ingestion connectors and event-driven processing.
+- [ ] Preserve immutable raw payloads, canonical artifacts, artifact versions, chunks, embeddings, and evidence records.
+- [ ] Provide search, explorer, product-aware answers, and citation-backed retrieval.
+- [ ] Provide admin console workflows for connectors, ingestion runs, source health, module policies, gap review, conflicts, and audit logs.
+- [ ] Provide gap analysis and drift detection for stale, missing, weak, or conflicting documentation.
+- [ ] Establish truth governance with evidence tiers, source priority, conflict resolution, and human approval where needed.
 
 ### Out of Scope
 
 - Replacing Galaxy as the canonical documentation authoring system - Galaxy remains a source of truth for product documentation.
-- Fully autonomous product documentation publishing - MVP focuses on intelligence, evidence, and gaps before write-back automation.
+- Fully autonomous product documentation publishing - MVP focuses on intelligence, evidence, gaps, and review workflows before write-back automation.
 - Complete coverage of every historical Maropost source on day one - MVP prioritizes clean recursive ingestion and source health for the named source families.
 - Customer-specific private support data - MVP uses product knowledge sources, UAT/product observations, and public or authorized product documentation inputs.
+- Treating AI assistants as the primary product surface - AI assistants are consumers of the intelligence layer, not the system definition.
 
 ## Context
 
 The product exists to make Maropost product knowledge navigable and trustworthy across a broad product suite. Primary products are Commerce Cloud, Marketing Cloud, Merchandising Cloud, Service Cloud, Neto by Maropost, and Retail Express by Maropost.
 
-Core sources include Galaxy Help Articles, Release Notes, API Documentation, Training/Videos, Resources & Blogs, Community Discussions, Product Ideas, and UAT/Product Observations. These sources differ in reliability, structure, freshness, and intent, so ingestion must preserve source identity and governance metadata rather than flattening everything into anonymous text.
+Core sources include Galaxy Help Articles, Release Notes, API Documentation, Resources & Blogs, Community Discussions, Product Ideas, Training Videos, future internal structured notes, and UAT observations/screenshots. These sources differ in reliability, structure, freshness, and intent, so ingestion must preserve source identity and governance metadata rather than flattening everything into anonymous text.
 
-The MVP is a clean foundation: product hierarchy, recursive ingestion, chunking, source health, search, and admin/user console separation. Later intelligence layers should build on this foundation instead of bypassing it.
+The architecture follows the blueprint from `/Users/0441mpind/Desktop/maropost-knowledge-universe-blueprint.docx` and the referenced Vercel architecture page. The key structural idea is an 8-layer system: source hierarchy, connector, processing, storage, intelligence, truth/governance, application, and observability.
+
+The MVP is a clean foundation: product hierarchy engine, recursive ingestion connectors, artifact and chunk pipeline, search with citations, product-aware answer engine, admin console, source health dashboard, and stale-documentation gap analyzer. Later intelligence layers should build on this foundation instead of bypassing it.
+
+Target stack: React + Vite + TypeScript frontend, Node.js + TypeScript backend, Postgres metadata store, Redis queue, and vector retrieval with metadata filters.
 
 ## Constraints
 
 - **Source fidelity**: Every searchable chunk and answer must retain source URL, source family, product, module, and citation metadata - trust depends on traceability.
-- **Product hierarchy**: Content must map to products and modules, not just raw pages - cross-product search and gap analysis depend on structured taxonomy.
+- **Ontology spine**: Every component must trace lineage through Maropost -> Product -> Branch -> Module -> Folder -> Article -> Chunk -> Evidence -> Truth.
+- **Product hierarchy**: Content must map to products, branches, modules, folders, articles, chunks, and evidence records - cross-product search and gap analysis depend on structured taxonomy.
 - **Governance**: Conflicting or weakly sourced information must be flagged, not silently blended - the platform is a truth-governed knowledge layer.
-- **MVP scope**: Build ingestion, chunking, health, search, and console separation before advanced automation - a clean base prevents brittle AI behavior later.
+- **MVP scope**: Build hierarchy, ingestion, artifact/chunk pipeline, source health, search, answers, admin console, and gap analyzer before advanced automation - a clean base prevents brittle AI behavior later.
 - **Administrative separation**: Admin source management and user-facing discovery must be distinct surfaces - governance users and search users have different workflows.
+- **Enterprise UI**: The interface should be clean, modular, fast to navigate, dark/light capable, and graph/dashboard friendly.
 
 ## Key Decisions
 
@@ -58,6 +65,9 @@ The MVP is a clean foundation: product hierarchy, recursive ingestion, chunking,
 | Treat product hierarchy and module mapping as first-class data | Gap analysis, source governance, and product-scoped search require taxonomy-aware content | - Pending |
 | Separate admin and user consoles in the MVP | Source health and governance workflows should not clutter the end-user discovery experience | - Pending |
 | Build truth governance into the foundation | AI answers are only useful if citations, source priority, and conflicts are visible | - Pending |
+| Use React + Vite + TypeScript for frontend | User specified the frontend stack and the UI should behave like an enterprise dashboard rather than a content site | - Pending |
+| Use Node.js + TypeScript, Postgres, Redis, and vector retrieval | User specified the backend, database, queue, and search direction for the platform foundation | - Pending |
+| Follow the 8-layer architecture from the blueprint and Vercel reference | The platform needs explicit source hierarchy, connector, processing, storage, intelligence, governance, application, and observability boundaries | - Pending |
 
 ## Evolution
 
@@ -77,4 +87,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-04-28 after initialization*
+*Last updated: 2026-04-28 after architecture refinement*

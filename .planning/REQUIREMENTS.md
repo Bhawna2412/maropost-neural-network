@@ -1,63 +1,81 @@
 # Requirements: Maropost Neural Network
 
 **Defined:** 2026-04-28
-**Core Value:** Users can find trustworthy, cited Maropost product knowledge across products and modules while admins can prove where that knowledge came from and where it is missing.
+**Core Value:** Every Maropost product answer can be traced from product hierarchy through source evidence to governed truth, so users get fast answers and admins can prove what is current, stale, missing, or conflicting.
 
 ## v1 Requirements
 
-### Product Taxonomy
+### Product Shell
 
-- [ ] **TAX-01**: Admin can manage the primary product registry for Commerce Cloud, Marketing Cloud, Merchandising Cloud, Service Cloud, Neto by Maropost, and Retail Express by Maropost.
-- [ ] **TAX-02**: Admin can define modules beneath each product.
-- [ ] **TAX-03**: Admin can map source roots and discovered pages to products and modules.
-- [ ] **TAX-04**: User can filter discovery by product and module.
+- [ ] **SHELL-01**: System models the Galaxy root as the top-level Maropost knowledge container.
+- [ ] **SHELL-02**: Admin can manage the six primary products: Commerce Cloud, Marketing Cloud, Merchandising Cloud, Service Cloud, Neto by Maropost, and Retail Express by Maropost.
+- [ ] **SHELL-03**: System creates the universal seven-branch template for each product: Help Articles, Release Notes, API Documentation, Resources & Blogs, Community Discussions, Product Ideas, and Training Videos.
+- [ ] **SHELL-04**: Admin can define modules per product and associate modules with branch/folder/article paths.
+- [ ] **SHELL-05**: User can view product cards with branch counts and source health indicators.
+- [ ] **SHELL-06**: User can navigate to product overview pages through a fast React + Vite + TypeScript shell.
 
-### Source Registry
+### Connectors And Ingestion
 
-- [ ] **SRC-01**: Admin can register source families for Galaxy Help Articles, Release Notes, API Documentation, Training/Videos, Resources & Blogs, Community Discussions, Product Ideas, and UAT/Product Observations.
-- [ ] **SRC-02**: Admin can configure source roots for each product and source family.
-- [ ] **SRC-03**: System records source priority, source type, and governance metadata for each source family.
+- [ ] **ING-01**: Admin can configure connector instances per product and branch, supporting the 42-instance deployment model.
+- [ ] **ING-02**: Connector credentials are isolated by product and stored securely.
+- [ ] **ING-03**: Admin can trigger ingestion for a product, branch, source root, or connector instance.
+- [ ] **ING-04**: Connectors write immutable raw payload snapshots before processing.
+- [ ] **ING-05**: Connectors publish fetch success and failure events to an async processing queue.
+- [ ] **ING-06**: System tracks ingestion runs, run steps, discovered URLs, completed URLs, failed URLs, retry counts, and dead letter items.
+- [ ] **ING-07**: System supports recursive hierarchy ingestion for folders, articles, and chunks while preserving category paths.
 
-### Recursive Ingestion
+### Artifact And Chunk Pipeline
 
-- [ ] **ING-01**: Admin can start an ingestion run for a product, source family, or source root.
-- [ ] **ING-02**: System recursively discovers child pages from configured source roots within source-specific boundaries.
-- [ ] **ING-03**: System records ingestion run status, discovered URLs, completed URLs, failed URLs, timestamps, and retry state.
-- [ ] **ING-04**: System stores raw captured source content separately from normalized documents.
+- [ ] **PIPE-01**: System normalizes raw payloads into canonical artifact records.
+- [ ] **PIPE-02**: System stores artifact version history and content hashes for change detection.
+- [ ] **PIPE-03**: System enriches artifacts with headings, section outlines, module candidates, references, keywords, and extracted claims.
+- [ ] **PIPE-04**: System chunks artifacts using branch-specific strategies.
+- [ ] **PIPE-05**: Every chunk stores product, branch, module, folder/category path, source URL, evidence tier, freshness, confidence, and citation metadata.
+- [ ] **PIPE-06**: System generates embeddings for chunks and supports vector retrieval with metadata filters.
+- [ ] **PIPE-07**: Module mapping uses category path inference, content analysis, and admin-defined module policies.
+- [ ] **PIPE-08**: Processing stages can be retried independently with backoff, dead letter handling, and circuit breaker protection.
 
-### Chunking And Citations
+### Search And Answers
 
-- [ ] **CHK-01**: System normalizes captured source content into canonical document records.
-- [ ] **CHK-02**: System chunks normalized documents into retrieval units.
-- [ ] **CHK-03**: Every chunk stores source URL, title, source family, product, module, freshness metadata, and citation fields.
-- [ ] **CHK-04**: System prevents uncited chunks from entering the searchable index.
+- [ ] **SRCH-01**: User can search across indexed product knowledge.
+- [ ] **SRCH-02**: User can filter search by product, branch, module, evidence tier, and freshness.
+- [ ] **SRCH-03**: Search results show snippets, source links, confidence badges, evidence tier badges, and module tags.
+- [ ] **SRCH-04**: System routes questions by product, branch, module, and evidence need before retrieval.
+- [ ] **SRCH-05**: System generates product-aware answers grounded only in retrieved cited chunks.
+- [ ] **SRCH-06**: Answers include inline citations, confidence, supporting chunks, and a full source trail.
+- [ ] **SRCH-07**: System refuses or clearly marks answers when evidence is insufficient.
+- [ ] **SRCH-08**: User feedback on answers creates intelligence signals for gap analysis.
 
-### Source Health
+### Admin Console And Source Health
 
-- [ ] **HLT-01**: Admin can view ingestion health by product, module, source family, and source root.
-- [ ] **HLT-02**: Admin can identify stale, failed, duplicate, unmapped, and weakly mapped source content.
-- [ ] **HLT-03**: System surfaces crawl failures with enough detail to retry or correct source configuration.
+- [ ] **ADMIN-01**: Admin console exposes products, modules, connectors, ingestion runs, source health, module policies, gap review, truth conflicts, and audit logs.
+- [ ] **ADMIN-02**: Source health dashboard shows freshness, configured/discovered counts, failures, duplicates, unmapped content, and weak mappings by product/branch/module.
+- [ ] **ADMIN-03**: Admin can inspect failed pipeline stages and retry or requeue failed work.
+- [ ] **ADMIN-04**: Admin can view all connector instances with status, last sync, next sync, success rate, credentials status, schedule, and manual trigger controls.
+- [ ] **ADMIN-05**: Admin and user consoles are separated by RBAC boundaries.
+- [ ] **ADMIN-06**: Audit logs record mutations across products, connectors, artifacts, chunks, evidence, truth records, and governance actions.
 
-### Search And Citations
+### Gap And Drift Analysis
 
-- [ ] **SRCH-01**: User can search across indexed product documentation.
-- [ ] **SRCH-02**: User can constrain search by product, module, and source family.
-- [ ] **SRCH-03**: User can view search results with snippets and citations.
-- [ ] **SRCH-04**: User can ask a product knowledge question and receive an answer grounded in cited chunks.
-- [ ] **SRCH-05**: System refuses or clearly marks answers when cited evidence is insufficient.
+- [ ] **GAP-01**: System extracts release change events and maps them to products and modules.
+- [ ] **GAP-02**: System extracts KB claims from help articles and comparable high-authority content.
+- [ ] **GAP-03**: System detects stale content when release changes contradict existing KB claims.
+- [ ] **GAP-04**: System detects missing content when release changes have no matching KB coverage.
+- [ ] **GAP-05**: System creates gap insights from search.no_result, answer.low_confidence, and answer.negative_feedback signals.
+- [ ] **GAP-06**: System runs drift detection for stale artifacts, stale chunks, freshness changes, and module policy mismatch.
+- [ ] **GAP-07**: Admin can review gap insights by product, module, gap type, priority, evidence, and suggested action.
 
-### Console Separation
+### Truth Governance And Observability
 
-- [ ] **UI-01**: Admin console exposes product taxonomy, source registry, ingestion runs, source health, mapping, and governance workflows.
-- [ ] **UI-02**: User console exposes product/module navigation, search, cited results, and grounded answers.
-- [ ] **UI-03**: Admin-only governance controls are not visible in the user console.
-
-### Gap Analysis And Truth Governance
-
-- [ ] **GOV-01**: Admin can define or inspect source priority and confidence rules.
-- [ ] **GOV-02**: System detects missing or weak documentation coverage by product, module, and source family.
-- [ ] **GOV-03**: System flags stale or conflicting source claims for admin review.
-- [ ] **GOV-04**: Gap analysis references the source evidence or absence that caused each finding.
+- [ ] **TRUTH-01**: System stores evidence records with source authority, freshness, module match, similarity, and conflict status.
+- [ ] **TRUTH-02**: Admin can configure module policies that define valid evidence rules per product/module.
+- [ ] **TRUTH-03**: System detects conflicts between contradictory chunks from different source types.
+- [ ] **TRUTH-04**: Admin can resolve conflicts through an approval workflow with audit trail.
+- [ ] **TRUTH-05**: System creates resolved truth records supported by one or more evidence records.
+- [ ] **OBS-01**: System tracks freshness SLAs per connector type.
+- [ ] **OBS-02**: System tracks pipeline SLAs, queue depth, error rates, retry rates, dead letters, and circuit breaker status.
+- [ ] **OBS-03**: System emits structured logs with trace IDs across connector, processing, storage, intelligence, and governance layers.
+- [ ] **OBS-04**: System supports alert escalation for source freshness, ingestion failure, and processing failure conditions.
 
 ## v2 Requirements
 
@@ -67,66 +85,88 @@
 - **AUTO-02**: System can draft documentation changes for human approval.
 - **AUTO-03**: System can sync approved changes back to an authoring workflow.
 
+### Advanced Intelligence
+
+- **INTEL-01**: System can reason across products when features or concepts overlap.
+- **INTEL-02**: System can provide an AI support copilot powered by governed truth records.
+- **INTEL-03**: System can score product launch readiness based on documentation coverage, release notes, UAT observations, and unresolved gaps.
+
 ### Integrations
 
 - **INT-01**: System can ingest customer-specific private support data with permissions.
 - **INT-02**: System can connect to internal product telemetry or support ticket systems.
-- **INT-03**: System can expose documentation intelligence through an external API.
-
-### Advanced Governance
-
-- **AGOV-01**: System can maintain historical truth timelines for changing product behavior.
-- **AGOV-02**: System can compare documentation claims against UAT/Product Observations automatically.
+- **INT-03**: System can expose product intelligence through external APIs for AI assistants and internal tools.
 
 ## Out of Scope
 
 | Feature | Reason |
 |---------|--------|
 | Replacing Galaxy authoring | MVP consumes and governs source knowledge; it does not replace the canonical authoring system. |
-| Autonomous publishing | Write-back automation should wait until ingestion, citations, and governance are proven. |
-| Private customer data ingestion | Adds security and permissions complexity beyond the MVP foundation. |
-| Full historical source coverage | MVP focuses on clean ingestion and health for core source families before expanding breadth. |
+| Autonomous publishing | Write-back automation should wait until ingestion, citations, gap review, and governance are proven. |
+| Customer-specific private support data | Adds security and permissions complexity beyond the MVP foundation. |
+| Treating this as a chatbot | The product is a documentation intelligence operating system; chat is only one consumer surface. |
 
 ## Traceability
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| TAX-01 | Phase 1 | Pending |
-| TAX-02 | Phase 1 | Pending |
-| TAX-03 | Phase 1 | Pending |
-| TAX-04 | Phase 4 | Pending |
-| SRC-01 | Phase 1 | Pending |
-| SRC-02 | Phase 1 | Pending |
-| SRC-03 | Phase 1 | Pending |
+| SHELL-01 | Phase 1 | Pending |
+| SHELL-02 | Phase 1 | Pending |
+| SHELL-03 | Phase 1 | Pending |
+| SHELL-04 | Phase 1 | Pending |
+| SHELL-05 | Phase 1 | Pending |
+| SHELL-06 | Phase 1 | Pending |
 | ING-01 | Phase 2 | Pending |
 | ING-02 | Phase 2 | Pending |
 | ING-03 | Phase 2 | Pending |
 | ING-04 | Phase 2 | Pending |
-| CHK-01 | Phase 2 | Pending |
-| CHK-02 | Phase 2 | Pending |
-| CHK-03 | Phase 2 | Pending |
-| CHK-04 | Phase 2 | Pending |
-| HLT-01 | Phase 3 | Pending |
-| HLT-02 | Phase 3 | Pending |
-| HLT-03 | Phase 3 | Pending |
-| SRCH-01 | Phase 4 | Pending |
-| SRCH-02 | Phase 4 | Pending |
-| SRCH-03 | Phase 4 | Pending |
-| SRCH-04 | Phase 4 | Pending |
-| SRCH-05 | Phase 5 | Pending |
-| UI-01 | Phase 3 | Pending |
-| UI-02 | Phase 4 | Pending |
-| UI-03 | Phase 4 | Pending |
-| GOV-01 | Phase 5 | Pending |
-| GOV-02 | Phase 5 | Pending |
-| GOV-03 | Phase 5 | Pending |
-| GOV-04 | Phase 5 | Pending |
+| ING-05 | Phase 2 | Pending |
+| ING-06 | Phase 2 | Pending |
+| ING-07 | Phase 2 | Pending |
+| PIPE-01 | Phase 2 | Pending |
+| PIPE-02 | Phase 2 | Pending |
+| PIPE-03 | Phase 2 | Pending |
+| PIPE-04 | Phase 2 | Pending |
+| PIPE-05 | Phase 2 | Pending |
+| PIPE-06 | Phase 2 | Pending |
+| PIPE-07 | Phase 2 | Pending |
+| PIPE-08 | Phase 2 | Pending |
+| SRCH-01 | Phase 3 | Pending |
+| SRCH-02 | Phase 3 | Pending |
+| SRCH-03 | Phase 3 | Pending |
+| SRCH-04 | Phase 3 | Pending |
+| SRCH-05 | Phase 3 | Pending |
+| SRCH-06 | Phase 3 | Pending |
+| SRCH-07 | Phase 6 | Pending |
+| SRCH-08 | Phase 5 | Pending |
+| ADMIN-01 | Phase 4 | Pending |
+| ADMIN-02 | Phase 4 | Pending |
+| ADMIN-03 | Phase 4 | Pending |
+| ADMIN-04 | Phase 4 | Pending |
+| ADMIN-05 | Phase 4 | Pending |
+| ADMIN-06 | Phase 6 | Pending |
+| GAP-01 | Phase 5 | Pending |
+| GAP-02 | Phase 5 | Pending |
+| GAP-03 | Phase 5 | Pending |
+| GAP-04 | Phase 5 | Pending |
+| GAP-05 | Phase 5 | Pending |
+| GAP-06 | Phase 5 | Pending |
+| GAP-07 | Phase 5 | Pending |
+| TRUTH-01 | Phase 6 | Pending |
+| TRUTH-02 | Phase 6 | Pending |
+| TRUTH-03 | Phase 6 | Pending |
+| TRUTH-04 | Phase 6 | Pending |
+| TRUTH-05 | Phase 6 | Pending |
+| OBS-01 | Phase 6 | Pending |
+| OBS-02 | Phase 6 | Pending |
+| OBS-03 | Phase 6 | Pending |
+| OBS-04 | Phase 6 | Pending |
 
 **Coverage:**
-- v1 requirements: 30 total
-- Mapped to phases: 30
+- v1 requirements: 51 total
+- Mapped to phases: 51
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-04-28*
-*Last updated: 2026-04-28 after roadmap creation*
+*Last updated: 2026-04-28 after architecture refinement*

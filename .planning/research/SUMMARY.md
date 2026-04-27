@@ -2,29 +2,32 @@
 
 ## Stack
 
-Build a TypeScript-first web platform with a relational metadata database, recursive ingestion jobs, normalized document and chunk stores, hybrid retrieval, and a citation-constrained AI layer. PostgreSQL plus pgvector is a strong MVP direction because taxonomy, source health, chunks, and governance metadata all need to stay queryable together.
+Build a TypeScript-first product intelligence operating system with React + Vite + TypeScript on the frontend, Node.js + TypeScript on the backend, Postgres for metadata, Redis for queues, normalized artifact/chunk stores, vector retrieval with metadata filters, and a citation-constrained answer layer.
 
 ## Table Stakes
 
+- Ontology spine: Maropost -> Product -> Branch -> Module -> Folder -> Article -> Chunk -> Evidence -> Truth.
 - Product hierarchy and module mapping for the six primary Maropost products.
-- Source registry covering Galaxy Help Articles, Release Notes, API Documentation, Training/Videos, Resources & Blogs, Community Discussions, Product Ideas, and UAT/Product Observations.
-- Recursive ingestion with crawl-run observability.
-- Chunking with source metadata and citations.
-- Hybrid search with product/module filters.
-- Admin source health and user-facing search separation.
-- Truth governance for source priority, confidence, conflicts, and gaps.
+- Universal seven-branch template per product, producing a 42-connector-instance model when fully configured.
+- Source registry covering Galaxy Help Articles, Release Notes, API Documentation, Resources & Blogs, Community Discussions, Product Ideas, Training Videos, UAT observations/screenshots, and future internal structured notes.
+- Event-driven recursive ingestion with immutable raw payloads, crawl-run observability, retries, dead letters, and circuit breakers.
+- Artifact versioning, enrichment, branch-specific chunking, embeddings, evidence tiers, source metadata, and citations.
+- Hybrid search with product, branch, module, evidence tier, and freshness filters.
+- RBAC-separated admin and user consoles.
+- Gap analysis, drift detection, truth governance, conflict resolution, audit logs, and observability.
 
 ## Watch Out For
 
-The main risk is building a convincing AI search demo before the evidence layer is reliable. The roadmap should force taxonomy, ingestion state, citation metadata, and source health to exist before answer generation and gap analysis are treated as complete.
+The main risk is building a convincing AI search demo before the evidence layer is reliable. The roadmap should force ontology, connector boundaries, ingestion state, artifact/chunk lineage, citation metadata, evidence tiers, and source health to exist before answer generation, gap analysis, and truth resolution are treated as complete.
 
 ## Roadmap Implications
 
-1. Start with product taxonomy and source registry.
-2. Build recursive ingestion and chunk metadata before user search.
-3. Add source health before advanced gap analysis.
-4. Keep admin and user consoles separate in the MVP.
-5. Treat truth governance as a platform layer that search, answers, and gap analysis all use.
+1. Start with Product Shell: React/Vite app, Galaxy root, products, branches, modules, and overview pages.
+2. Build Recursive Hierarchy And Ingestion: connectors, raw payloads, artifacts, chunks, embeddings, module mapping, retries, and DLQs.
+3. Add Search And Explorer: faceted search, explorer, citations, product-aware answer generation, and feedback.
+4. Build Full Connector Suite And Admin Console: all source branch types, source health, ingestion monitoring, RBAC.
+5. Add Gap Analyzer And Drift Detection from release notes, KB claims, feedback, no-result searches, and freshness drift.
+6. Finish Truth Governance And Observability: evidence ranking, module policies, conflicts, resolved truth records, SLAs, structured logs, alerting, and audit trails.
 
 ---
 *Research synthesized: 2026-04-28*
