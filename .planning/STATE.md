@@ -18,7 +18,7 @@ Project initialized and architecture-refined from the user brief, DOCX blueprint
 | Phase | 1 |
 | Name | Product Shell |
 | Status | Pending |
-| Goal | Establish the React/Vite product shell, Galaxy root, six products, universal branches, modules, features, tasks, role/source semantics, product overview pages, and base link graph schema. |
+| Goal | Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, product overview pages, and base link graph schema. |
 
 ## Memory
 
@@ -35,10 +35,12 @@ Project initialized and architecture-refined from the user brief, DOCX blueprint
 - Truth governance is a core platform concern, not a later cosmetic layer.
 - Galaxy source families and adjacent product knowledge sources have different authority levels and must retain source-family metadata.
 - Target stack is React + Vite + TypeScript, Node.js + TypeScript, Postgres, Redis, and vector retrieval with metadata filters.
+- Live Galaxy root is `https://galaxy.maropost.com/`. Valid product hub seeds include `/categories/commerce-cloud`, `/categories/marketing-cloud`, `/categories/merchandising-cloud`, `/categories/service-cloud`, `/categories/neto-by-maropost`, and `/categories/retail-express`.
+- `/categories/neto` is invalid. `/categories/retail-cloud` exists as a separate legacy/coming-soon category and must not be treated as Retail Express.
 
 ## Next Command
 
 `$gsd-discuss-phase 1`
 
 ---
-*State updated: 2026-04-28 after Product Knowledge OS refinement*
+*State updated: 2026-04-28 after Galaxy topology refinement*

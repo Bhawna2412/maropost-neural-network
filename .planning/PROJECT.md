@@ -45,6 +45,8 @@ The product exists to make Maropost product knowledge navigable and trustworthy 
 
 Core sources include Galaxy Help Articles, Release Notes, API Documentation, Resources & Blogs, Community Discussions, Product Ideas, Training Videos, future internal structured notes, and UAT observations/screenshots. These sources differ in reliability, structure, freshness, and intent, so ingestion must preserve source identity and governance metadata rather than flattening everything into anonymous text.
 
+Galaxy source root is `https://galaxy.maropost.com/`. Product hubs use `/categories/{product-slug}`. Verified primary product hubs are Commerce Cloud (`/categories/commerce-cloud`), Marketing Cloud (`/categories/marketing-cloud`), Merchandising Cloud (`/categories/merchandising-cloud`), Service Cloud (`/categories/service-cloud`), Neto by Maropost (`/categories/neto-by-maropost`), and Retail Express by Maropost (`/categories/retail-express`). `/categories/neto` is not valid, and `/categories/retail-cloud` is a separate legacy/coming-soon Retail Cloud category.
+
 The architecture follows the blueprint from `/Users/0441mpind/Desktop/maropost-knowledge-universe-blueprint.docx` and the referenced Vercel architecture page. The key structural idea is a layered system: source hierarchy, feature/task intelligence, role awareness, source purpose, link intelligence, connector, processing, storage, intelligence, truth/governance, application, and observability.
 
 The MVP is a clean foundation: product hierarchy engine, recursive ingestion connectors, artifact and chunk pipeline, search with citations, product-aware answer engine, admin console, source health dashboard, and stale-documentation gap analyzer. Later intelligence layers should build on this foundation instead of bypassing it.
@@ -81,6 +83,7 @@ Target stack: React + Vite + TypeScript frontend, Node.js + TypeScript backend, 
 | Add Link Intelligence as a first-class graph layer | Hub links, branch links, canonical URLs, related links, module dependencies, cross-product dependencies, source references, and next-step suggestions must be queryable relationships, not plain URL fields | - Pending |
 | Add Feature and Task/User Journey layers | Product answers need to resolve user goals, features, UI paths, steps, permissions, common errors, and evidence instead of only matching article names | - Pending |
 | Add Role Awareness, Source Purpose, and Confidence Logic | Same feature needs different evidence and answer framing depending on role, source intent, freshness, agreement, and conflicts | - Pending |
+| Treat Galaxy navigation as the source topology seed | Product and branch hub links should be discovered from `https://galaxy.maropost.com/` navigation/payload and stored as graph relationships | - Pending |
 
 ## Evolution
 
@@ -100,4 +103,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-04-28 after Product Knowledge OS refinement*
+*Last updated: 2026-04-28 after Galaxy topology refinement*

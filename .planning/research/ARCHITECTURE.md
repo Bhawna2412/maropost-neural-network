@@ -27,14 +27,15 @@ Maropost Neural Network should be built as a Product Knowledge Operating System 
 
 ## Data Flow
 
-1. Admin defines products, branches, modules, features, tasks, roles, source purposes, connector instances, and source roots.
-2. Connectors fetch source content, store immutable raw payloads, and publish queue events.
-3. Processing workers normalize payloads into canonical artifacts with version history and content hashes.
-4. Enrichment extracts headings, sections, feature candidates, task candidates, UI paths, module candidates, references, keywords, and KB claims.
-5. Chunking creates branch-specific chunks with citations, evidence tiers, freshness, confidence, and module/feature/task metadata.
-6. Embeddings are generated and stored for vector retrieval with product/branch/module/feature/task filters.
-7. User queries run through intent routing, role-aware retrieval, tier-aware retrieval, evidence ranking, and cited answer generation.
-8. Gap, drift, and governance services inspect release changes, KB claims, feature/task coverage, freshness, feedback, conflicts, and evidence quality.
+1. Admin seeds Galaxy root and verified product hub links, then defines products, branches, modules, features, tasks, roles, source purposes, connector instances, and source roots.
+2. Galaxy navigation and product hub widgets are parsed to discover branch hubs and related source links.
+3. Connectors fetch source content, store immutable raw payloads, and publish queue events.
+4. Processing workers normalize payloads into canonical artifacts with version history and content hashes.
+5. Enrichment extracts headings, sections, feature candidates, task candidates, UI paths, module candidates, references, keywords, and KB claims.
+6. Chunking creates branch-specific chunks with citations, evidence tiers, freshness, confidence, and module/feature/task metadata.
+7. Embeddings are generated and stored for vector retrieval with product/branch/module/feature/task filters.
+8. User queries run through intent routing, role-aware retrieval, tier-aware retrieval, evidence ranking, and cited answer generation.
+9. Gap, drift, and governance services inspect release changes, KB claims, feature/task coverage, freshness, feedback, conflicts, and evidence quality.
 
 ## Suggested Build Order
 

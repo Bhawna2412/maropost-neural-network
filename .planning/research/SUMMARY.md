@@ -16,6 +16,8 @@ Build a TypeScript-first product intelligence operating system with React + Vite
 - Link Intelligence Layer: hub links, branch links, canonical URLs, related article links, module-to-module links, cross-product links, release note links, training links, API documentation links, and suggested next-step links must be typed graph relationships.
 - Product hierarchy and module mapping for the six primary Maropost products.
 - Universal seven-branch template per product, producing a 42-connector-instance model when fully configured.
+- Galaxy source topology seeded from `https://galaxy.maropost.com/`, with verified product hubs under `/categories/{product-slug}` and Help Article hubs under `/kb/{product-slug}`.
+- Product slug exceptions matter: Neto by Maropost uses `/categories/neto-by-maropost`; `/categories/neto` is invalid. `/categories/retail-cloud` is a separate legacy/coming-soon category and should not be treated as Retail Express.
 - Source registry covering Galaxy Help Articles, Release Notes, API Documentation, Resources & Blogs, Community Discussions, Product Ideas, Training Videos, UAT observations/screenshots, and future internal structured notes.
 - Event-driven recursive ingestion with immutable raw payloads, crawl-run observability, retries, dead letters, and circuit breakers.
 - Artifact versioning, enrichment, branch-specific chunking, embeddings, evidence tiers, source metadata, and citations.
@@ -29,8 +31,8 @@ The main risk is building a convincing AI search demo before the feature/task, r
 
 ## Roadmap Implications
 
-1. Start with Product Shell: React/Vite app, Galaxy root, products, branches, modules, features, tasks, roles, source purposes, overview pages, and base link graph schema.
-2. Build Recursive Hierarchy And Ingestion: connectors, raw payloads, artifacts, sections, chunks, embeddings, module/feature/task mapping, link extraction, retries, and DLQs.
+1. Start with Product Shell: React/Vite app, Galaxy root, verified product hub seeds, products, branches, modules, features, tasks, roles, source purposes, overview pages, and base link graph schema.
+2. Build Recursive Hierarchy And Ingestion: Galaxy navigation/widget discovery, connectors, raw payloads, artifacts, sections, chunks, embeddings, module/feature/task mapping, link extraction, retries, and DLQs.
 3. Add Search And Explorer: faceted feature/task search, role-aware retrieval, link-aware explorer, citations, product-aware answer generation, suggested next steps, and feedback.
 4. Build Full Connector Suite And Admin Console: all source branch types, source health, feature/task correction, link verification, ingestion monitoring, RBAC.
 5. Add Gap Analyzer And Drift Detection from release notes, KB claims, feature/task gaps, cross-product dependencies, feedback, no-result searches, and freshness/link drift.

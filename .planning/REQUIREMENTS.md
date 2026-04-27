@@ -57,6 +57,15 @@
 - [ ] **LINK-11**: System generates or curates suggested next-step links from trusted graph relationships and evidence.
 - [ ] **LINK-12**: Admin can inspect, verify, downgrade, or remove link relationships and see last verification status.
 
+### Galaxy Source Topology
+
+- [ ] **GAL-01**: System stores `https://galaxy.maropost.com/` as the Galaxy root hub.
+- [ ] **GAL-02**: System seeds verified product hub links for Commerce Cloud, Marketing Cloud, Merchandising Cloud, Service Cloud, Neto by Maropost, and Retail Express by Maropost.
+- [ ] **GAL-03**: System records Neto by Maropost with `/categories/neto-by-maropost` and rejects `/categories/neto` as an invalid product hub.
+- [ ] **GAL-04**: System tracks `/categories/retail-cloud` as a separate legacy/coming-soon Retail Cloud category, not as Retail Express.
+- [ ] **GAL-05**: System discovers branch hub links from Galaxy navigation and product hub widgets, including Help Articles, Resources & Blogs, Training & Videos, Community Discussions, Product Ideas, API Documentation, and Release Notes.
+- [ ] **GAL-06**: System stores product hub, branch hub, support/status, featured article, discussion, idea, resource, training, API, and release-note links as relationship records with verification status.
+
 ### Connectors And Ingestion
 
 - [ ] **ING-01**: Admin can configure connector instances per product and branch, supporting the 42-instance deployment model.
@@ -193,6 +202,12 @@
 | LINK-10 | Phase 5 | Pending |
 | LINK-11 | Phase 3 | Pending |
 | LINK-12 | Phase 4 | Pending |
+| GAL-01 | Phase 1 | Pending |
+| GAL-02 | Phase 1 | Pending |
+| GAL-03 | Phase 1 | Pending |
+| GAL-04 | Phase 1 | Pending |
+| GAL-05 | Phase 2 | Pending |
+| GAL-06 | Phase 2 | Pending |
 | ING-01 | Phase 2 | Pending |
 | ING-02 | Phase 2 | Pending |
 | ING-03 | Phase 2 | Pending |
@@ -240,10 +255,10 @@
 | OBS-04 | Phase 6 | Pending |
 
 **Coverage:**
-- v1 requirements: 85 total
-- Mapped to phases: 85
+- v1 requirements: 91 total
+- Mapped to phases: 91
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-04-28*
-*Last updated: 2026-04-28 after Product Knowledge OS refinement*
+*Last updated: 2026-04-28 after Galaxy topology refinement*

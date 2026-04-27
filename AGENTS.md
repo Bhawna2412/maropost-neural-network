@@ -34,4 +34,17 @@ Maropost Neural Network is an AI-powered Product Knowledge Operating System for 
 
 Phase 1: Product Shell.
 
-Goal: Establish the React/Vite product shell, Galaxy root, six products, universal branches, modules, features, tasks, role/source semantics, product overview pages, and base link graph schema.
+Goal: Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, product overview pages, and base link graph schema.
+
+## Galaxy Source Topology
+
+- Root: `https://galaxy.maropost.com/`
+- Product hubs:
+  - Commerce Cloud: `/categories/commerce-cloud`
+  - Marketing Cloud: `/categories/marketing-cloud`
+  - Merchandising Cloud: `/categories/merchandising-cloud`
+  - Service Cloud: `/categories/service-cloud`
+  - Neto by Maropost: `/categories/neto-by-maropost`
+  - Retail Express by Maropost: `/categories/retail-express`
+- Do not use `/categories/neto`; it is invalid.
+- Treat `/categories/retail-cloud` as separate legacy/coming-soon Retail Cloud, not Retail Express.

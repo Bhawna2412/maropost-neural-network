@@ -7,6 +7,16 @@
 - Product registry for Commerce Cloud, Marketing Cloud, Merchandising Cloud, Service Cloud, Neto by Maropost, and Retail Express by Maropost.
 - Module mapping beneath each product.
 - Source-to-product and source-to-module assignment.
+- Verified Galaxy hub slugs for each primary product, including `neto-by-maropost` and `retail-express`.
+
+### Galaxy Source Topology
+
+- Galaxy root hub at `https://galaxy.maropost.com/`.
+- Product hubs under `/categories/{product-slug}`.
+- Help Article hubs under `/kb/{product-slug}`.
+- Branch hubs under `/categories/{product-slug}-resources`, `/categories/{product-slug}-training`, `/categories/{product-slug}-discussions`, `/categories/{product-slug}-ideas`, plus product-specific API documentation and release-note links.
+- Navigation payload and product hub widgets as seed sources for branch hub relationships.
+- Legacy/invalid slug handling: `/categories/neto` is invalid; `/categories/retail-cloud` is separate legacy Retail Cloud.
 
 ### Feature And Task Intelligence
 
@@ -79,11 +89,11 @@
 
 ## Feature Dependencies
 
-1. Product taxonomy must exist before useful ingestion mapping.
+1. Product taxonomy and verified Galaxy product hub seeds must exist before useful ingestion mapping.
 2. Feature/task schema must exist before enrichment starts inferring user journeys from documentation.
 3. Role and source-purpose metadata must exist before retrieval can provide role-appropriate answers.
 4. Link graph schema must exist before ingestion starts emitting canonical, related, module, and cross-product relationships.
-5. Source registry must exist before recursive ingestion can be governed.
+5. Source registry and branch hub discovery must exist before recursive ingestion can be governed.
 6. Ingestion and chunking must exist before search and citations.
 7. Source health and link verification must exist before gap analysis is trustworthy.
 8. Admin/user console separation should be present before workflows become complex.

@@ -184,6 +184,39 @@ Each product uses the same source branch template:
 
 This creates 42 connector instances in a fully configured deployment: 6 products x 7 branch types.
 
+## Galaxy Source Topology
+
+Galaxy root: `https://galaxy.maropost.com/`
+
+The live Galaxy navigation exposes product hubs under `/categories/{product-slug}` and branch hubs under a mix of `/kb/{product-slug}` and `/categories/{product-slug}-{branch}` paths. Connectors should not hard-code inferred slugs only; Phase 1 must seed known hubs and Phase 2 must verify/refresh discovered hub links from the Galaxy navigation payload.
+
+### Verified Product Hub Slugs
+
+| Product | Product Hub |
+|---------|-------------|
+| Commerce Cloud | `https://galaxy.maropost.com/categories/commerce-cloud` |
+| Marketing Cloud | `https://galaxy.maropost.com/categories/marketing-cloud` |
+| Merchandising Cloud | `https://galaxy.maropost.com/categories/merchandising-cloud` |
+| Service Cloud | `https://galaxy.maropost.com/categories/service-cloud` |
+| Neto by Maropost | `https://galaxy.maropost.com/categories/neto-by-maropost` |
+| Retail Express by Maropost | `https://galaxy.maropost.com/categories/retail-express` |
+
+`https://galaxy.maropost.com/categories/neto` returns category not found and must not be used as the Neto product hub. `https://galaxy.maropost.com/categories/retail-cloud` exists as a legacy/coming-soon Retail Cloud category and should be tracked separately from Retail Express unless explicitly mapped by an admin.
+
+### Branch Hub URL Pattern
+
+| Branch | Pattern | Example |
+|--------|---------|---------|
+| Help Articles | `/kb/{product-slug}` | `/kb/retail-express` |
+| Resources & Blogs | `/categories/{product-slug}-resources` | `/categories/retail-express-resources` |
+| Training & Videos | `/categories/{product-slug}-training` | `/categories/retail-express-training` |
+| Community Discussions | `/categories/{product-slug}-discussions` | `/categories/retail-express-discussions` |
+| Product Ideas | `/categories/{product-slug}-ideas` | `/categories/retail-express-ideas` |
+| API Documentation | Product hub links to developer/API documentation; exact targets must be discovered per product. |
+| Release Notes | Product hub may expose a What's New / release notes region; exact release history links must be discovered per product. |
+
+These branch links are first-class `branch_hub` relationships from product nodes to branch/source nodes. Product page widgets also produce related links such as featured articles, discussions, ideas, resources, release notes, support links, status links, and video/tutorial links. Those should become relationship records, not plain URL fields.
+
 ## Architecture Layers
 
 | Layer | Responsibility |
