@@ -2,13 +2,14 @@
 
 ## System Shape
 
-Maropost Neural Network should be built as a product intelligence operating system with eight explicit layers: source hierarchy, connector, processing, storage, intelligence, truth/governance, application, and observability.
+Maropost Neural Network should be built as a product intelligence operating system with explicit layers: source hierarchy, link intelligence, connector, processing, storage, intelligence, truth/governance, application, and observability.
 
 ## Major Components
 
 | Component | Responsibility | Talks To |
 |-----------|----------------|----------|
 | Product taxonomy | Stores products, modules, hierarchy, aliases, and source mapping rules | Admin console, ingestion, search |
+| Link intelligence | Stores hub links, canonical URLs, related article links, module dependencies, cross-product dependencies, release note links, training links, API documentation links, and next-step links as graph relationships | Search, answers, gap analysis, governance |
 | Source registry | Defines source families, roots, auth assumptions, priority, and crawl policy | Ingestion, governance |
 | Connector layer | Manages 42 product/branch connector instances with product-isolated credentials | Source registry, queue, raw payload store |
 | Recursive ingestion engine | Discovers source pages, captures raw content, records crawl runs and failures | Source registry, raw payload store, event bus |

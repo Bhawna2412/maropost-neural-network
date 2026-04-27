@@ -14,6 +14,21 @@
 - [ ] **SHELL-05**: User can view product cards with branch counts and source health indicators.
 - [ ] **SHELL-06**: User can navigate to product overview pages through a fast React + Vite + TypeScript shell.
 
+### Link Intelligence Graph
+
+- [ ] **LINK-01**: System stores important navigational and semantic links as relationship records, not only as plain URL fields.
+- [ ] **LINK-02**: Link relationship records include `from_node`, `to_node`, `relationship_type`, `source`, `confidence`, `created_at`, and `last_verified_at`.
+- [ ] **LINK-03**: System maintains graph nodes for products, branches, modules, folders, articles, chunks, evidence, truth records, source URLs, release notes, training assets, and API documentation.
+- [ ] **LINK-04**: Every product can store a product root hub link as a typed relationship.
+- [ ] **LINK-05**: Every product branch can store a branch hub link as a typed relationship.
+- [ ] **LINK-06**: System stores canonical URLs as typed relationships from knowledge nodes to canonical URL/source nodes.
+- [ ] **LINK-07**: Ingestion and enrichment extract and store related article links as typed relationship records.
+- [ ] **LINK-08**: Admin or enrichment logic can create module-to-module dependency links with confidence and verification metadata.
+- [ ] **LINK-09**: System stores release note, training, and API documentation references as typed relationships to product, module, article, chunk, evidence, or truth nodes.
+- [ ] **LINK-10**: System stores cross-product dependency links as typed relationship records and exposes them to search, answers, gap analysis, and governance.
+- [ ] **LINK-11**: System generates or curates suggested next-step links from trusted graph relationships and evidence.
+- [ ] **LINK-12**: Admin can inspect, verify, downgrade, or remove link relationships and see last verification status.
+
 ### Connectors And Ingestion
 
 - [ ] **ING-01**: Admin can configure connector instances per product and branch, supporting the 42-instance deployment model.
@@ -116,6 +131,18 @@
 | SHELL-04 | Phase 1 | Pending |
 | SHELL-05 | Phase 1 | Pending |
 | SHELL-06 | Phase 1 | Pending |
+| LINK-01 | Phase 1 | Pending |
+| LINK-02 | Phase 1 | Pending |
+| LINK-03 | Phase 1 | Pending |
+| LINK-04 | Phase 1 | Pending |
+| LINK-05 | Phase 1 | Pending |
+| LINK-06 | Phase 2 | Pending |
+| LINK-07 | Phase 2 | Pending |
+| LINK-08 | Phase 2 | Pending |
+| LINK-09 | Phase 2 | Pending |
+| LINK-10 | Phase 5 | Pending |
+| LINK-11 | Phase 3 | Pending |
+| LINK-12 | Phase 4 | Pending |
 | ING-01 | Phase 2 | Pending |
 | ING-02 | Phase 2 | Pending |
 | ING-03 | Phase 2 | Pending |
@@ -163,10 +190,10 @@
 | OBS-04 | Phase 6 | Pending |
 
 **Coverage:**
-- v1 requirements: 51 total
-- Mapped to phases: 51
+- v1 requirements: 63 total
+- Mapped to phases: 63
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-04-28*
-*Last updated: 2026-04-28 after architecture refinement*
+*Last updated: 2026-04-28 after Link Intelligence refinement*

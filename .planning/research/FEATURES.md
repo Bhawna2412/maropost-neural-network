@@ -8,6 +8,13 @@
 - Module mapping beneath each product.
 - Source-to-product and source-to-module assignment.
 
+### Link Intelligence
+
+- Graph relationship records for product root hub links, branch hub links, canonical URLs, related article links, module-to-module links, cross-product links, release note links, training links, API documentation links, and suggested next-step links.
+- Relationship metadata with `from_node`, `to_node`, `relationship_type`, `source`, `confidence`, `created_at`, and `last_verified_at`.
+- Admin verification workflow for stale, broken, inferred, or low-confidence relationships.
+- Link-aware retrieval that can expand from a chunk/article/module to related evidence and next-step content.
+
 ### Recursive Ingestion
 
 - Source families for Galaxy Help Articles, Release Notes, API Documentation, Training/Videos, Resources & Blogs, Community Discussions, Product Ideas, and UAT/Product Observations.
@@ -42,6 +49,7 @@
 
 - Documentation gap analysis that identifies missing modules, weak coverage, outdated pages, and conflicting source claims.
 - Product hierarchy-aware intelligence instead of a flat document search index.
+- Link-aware product intelligence instead of URL-only navigation.
 - Governance-first citations that explain source family and trust level.
 - UAT/Product Observations as a feedback channel for real product/documentation gaps.
 
@@ -49,13 +57,15 @@
 
 - Anonymous AI answers without citations.
 - Undifferentiated ingestion where community posts carry the same authority as official documentation.
+- Storing important relationships only as plain URL strings.
 - A single mixed console where admin governance tasks interrupt user search workflows.
 - Manual-only source mapping with no health visibility.
 
 ## Feature Dependencies
 
 1. Product taxonomy must exist before useful ingestion mapping.
-2. Source registry must exist before recursive ingestion can be governed.
-3. Ingestion and chunking must exist before search and citations.
-4. Source health must exist before gap analysis is trustworthy.
-5. Admin/user console separation should be present before workflows become complex.
+2. Link graph schema must exist before ingestion starts emitting canonical, related, module, and cross-product relationships.
+3. Source registry must exist before recursive ingestion can be governed.
+4. Ingestion and chunking must exist before search and citations.
+5. Source health and link verification must exist before gap analysis is trustworthy.
+6. Admin/user console separation should be present before workflows become complex.
