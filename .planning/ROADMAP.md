@@ -1,18 +1,18 @@
 # Roadmap: Maropost Neural Network
 
 **Created:** 2026-04-28
-**Updated:** 2026-04-28 after Galaxy topology refinement
+**Updated:** 2026-04-28 after API and multimodal refinement
 **Granularity:** Coarse
-**Requirements covered:** 91/91
+**Requirements covered:** 107/107
 
 ## Phase Overview
 
 | Phase | Name | Goal | Requirements | UI hint |
 |-------|------|------|--------------|---------|
-| 1 | Product Shell | Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, product overview pages, and base link graph schema. | SHELL-01..SHELL-06, FTI-01..FTI-04, ROLE-01, SRCSEM-01..SRCSEM-02, LINK-01..LINK-05, GAL-01..GAL-04 | yes |
-| 2 | Recursive Hierarchy And Ingestion | Build connector configuration, event-driven ingestion, Galaxy branch hub discovery, immutable raw payloads, artifact normalization, section/chunk pipeline, feature/task inference, embeddings, module mapping, and link extraction. | FTI-05, LINK-06..LINK-09, GAL-05..GAL-06, ING-01..ING-07, PIPE-01..PIPE-08 | yes |
-| 3 | Search And Explorer | Enable hierarchy exploration, feature/task search, role-aware retrieval, link-aware navigation, citation-backed results, product-aware answer generation, and answer feedback. | FTI-07, ROLE-02..ROLE-04, LINK-11, SRCH-01..SRCH-06 | yes |
-| 4 | Full Connector Suite And Admin Console | Expand to all branch types and provide admin workflows for connectors, ingestion runs, feature/task correction, link verification, source health, RBAC separation, and retries. | FTI-06, ROLE-06, LINK-12, ADMIN-01..ADMIN-05 | yes |
+| 1 | Product Shell | Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, Vanilla API v2 registry seed, product overview pages, and base link graph schema. | SHELL-01..SHELL-06, FTI-01..FTI-04, ROLE-01, SRCSEM-01..SRCSEM-02, LINK-01..LINK-05, GAL-01..GAL-04, API-01..API-02 | yes |
+| 2 | Recursive Hierarchy And Ingestion | Build connector configuration, event-driven ingestion, Galaxy branch hub discovery, Vanilla API hierarchy/content/media ingestion, immutable raw payloads, artifact normalization, multimodal section/chunk pipeline, feature/task inference, embeddings, module mapping, and link extraction. | FTI-05, LINK-06..LINK-09, GAL-05..GAL-06, API-03..API-06, API-08, NLP-03..NLP-07, ING-01..ING-07, PIPE-01..PIPE-08 | yes |
+| 3 | Search And Explorer | Enable hierarchy exploration, feature/task search, multimodal intent routing, role-aware retrieval, link-aware navigation, citation-backed results, product-aware answer generation, and answer feedback. | FTI-07, ROLE-02..ROLE-04, LINK-11, NLP-01..NLP-02, NLP-08, SRCH-01..SRCH-06 | yes |
+| 4 | Full Connector Suite And Admin Console | Expand to all branch types and provide admin workflows for connectors, ingestion runs, API/governance signal intake, feature/task correction, link verification, source health, RBAC separation, and retries. | FTI-06, ROLE-06, LINK-12, API-07, ADMIN-01..ADMIN-05 | yes |
 | 5 | Gap Analyzer And Drift Detection | Detect stale, missing, weak, inaccurate, feature/task-level, or relationship-dependent knowledge from release notes, KB claims, cross-product links, freshness drift, role signals, and user interactions. | FTI-08, ROLE-05, LINK-10, SRCH-08, GAP-01..GAP-07 | yes |
 | 6 | Truth Governance And Observability | Implement confidence logic, evidence ranking, module policies, conflict resolution, resolved truth records, audit logs, SLAs, structured logging, and alerting. | CONF-01..CONF-06, SRCH-07, ADMIN-06, TRUTH-01..TRUTH-05, OBS-01..OBS-04 | yes |
 
@@ -20,9 +20,9 @@
 
 ### Phase 1: Product Shell
 
-**Goal:** Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, product overview pages, and base link graph schema.
+**Goal:** Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, Vanilla API v2 registry seed, product overview pages, and base link graph schema.
 
-**Requirements:** SHELL-01, SHELL-02, SHELL-03, SHELL-04, SHELL-05, SHELL-06, FTI-01, FTI-02, FTI-03, FTI-04, ROLE-01, SRCSEM-01, SRCSEM-02, LINK-01, LINK-02, LINK-03, LINK-04, LINK-05, GAL-01, GAL-02, GAL-03, GAL-04
+**Requirements:** SHELL-01, SHELL-02, SHELL-03, SHELL-04, SHELL-05, SHELL-06, FTI-01, FTI-02, FTI-03, FTI-04, ROLE-01, SRCSEM-01, SRCSEM-02, LINK-01, LINK-02, LINK-03, LINK-04, LINK-05, GAL-01, GAL-02, GAL-03, GAL-04, API-01, API-02
 
 **Success Criteria:**
 1. React + Vite + TypeScript app runs with enterprise clean layout, dark/light readiness, fast navigation, and modular dashboard panels.
@@ -36,14 +36,15 @@
 9. Source purpose metadata exists for all source families.
 10. Product hub seeds include valid Galaxy URLs for all six primary products, including `neto-by-maropost` and `retail-express`.
 11. Legacy `/categories/retail-cloud` is tracked separately from Retail Express.
+12. Vanilla API v2 base URL, Bearer auth model, endpoint registry, endpoint groups, and endpoint ownership metadata are seeded.
 
 **Dependencies:** None.
 
 ### Phase 2: Recursive Hierarchy And Ingestion
 
-**Goal:** Build connector configuration, event-driven ingestion, Galaxy branch hub discovery, immutable raw payloads, artifact normalization, section/chunk pipeline, feature/task inference, embeddings, module mapping, and link extraction.
+**Goal:** Build connector configuration, event-driven ingestion, Galaxy branch hub discovery, Vanilla API hierarchy/content/media ingestion, immutable raw payloads, artifact normalization, multimodal section/chunk pipeline, feature/task inference, embeddings, module mapping, and link extraction.
 
-**Requirements:** FTI-05, LINK-06, LINK-07, LINK-08, LINK-09, GAL-05, GAL-06, ING-01, ING-02, ING-03, ING-04, ING-05, ING-06, ING-07, PIPE-01, PIPE-02, PIPE-03, PIPE-04, PIPE-05, PIPE-06, PIPE-07, PIPE-08
+**Requirements:** FTI-05, LINK-06, LINK-07, LINK-08, LINK-09, GAL-05, GAL-06, API-03, API-04, API-05, API-06, API-08, NLP-03, NLP-04, NLP-05, NLP-06, NLP-07, ING-01, ING-02, ING-03, ING-04, ING-05, ING-06, ING-07, PIPE-01, PIPE-02, PIPE-03, PIPE-04, PIPE-05, PIPE-06, PIPE-07, PIPE-08
 
 **Success Criteria:**
 1. Admin can configure connector instances by product and branch.
@@ -55,14 +56,16 @@
 7. Canonical URLs, related article links, module-to-module links, release note links, training links, and API documentation links are captured as graph relationship records.
 8. Enrichment can infer feature and task candidates from headings, UI labels, category paths, release changes, API endpoints, and training content.
 9. Product hub widgets and Galaxy navigation payload are parsed to discover branch hub, support/status, featured article, discussion, idea, resource, training, API, and release-note links.
+10. Vanilla API v2 connectors ingest categories, knowledge-base navigation, articles, revisions, related articles, discussions, comments, ideas, media, scrape outputs, and API endpoint documentation where available.
+11. Link, image/screenshot, video/transcript, and conversation inputs normalize into modality-aware artifacts, chunks, evidence records, and graph relationships.
 
 **Dependencies:** Phase 1.
 
 ### Phase 3: Search And Explorer
 
-**Goal:** Enable hierarchy exploration, feature/task search, role-aware retrieval, link-aware navigation, citation-backed results, product-aware answer generation, and answer feedback.
+**Goal:** Enable hierarchy exploration, feature/task search, multimodal intent routing, role-aware retrieval, link-aware navigation, citation-backed results, product-aware answer generation, and answer feedback.
 
-**Requirements:** FTI-07, ROLE-02, ROLE-03, ROLE-04, LINK-11, SRCH-01, SRCH-02, SRCH-03, SRCH-04, SRCH-05, SRCH-06
+**Requirements:** FTI-07, ROLE-02, ROLE-03, ROLE-04, LINK-11, NLP-01, NLP-02, NLP-08, SRCH-01, SRCH-02, SRCH-03, SRCH-04, SRCH-05, SRCH-06
 
 **Success Criteria:**
 1. User can search indexed chunks with product, branch, module, evidence tier, and freshness filters.
@@ -73,14 +76,16 @@
 6. User-facing product, article, search, and answer surfaces can show suggested next-step links from trusted relationships.
 7. Search and answers can resolve user questions by feature and task.
 8. Developer questions prioritize API docs; merchant/store staff questions prioritize steps, UI paths, permissions, expected results, and common errors.
+9. User requests can include text, links, screenshots/images, videos, and conversation context.
+10. Multimodal evidence citations preserve source trail, modality, evidence tier, and uncertainty.
 
 **Dependencies:** Phase 2.
 
 ### Phase 4: Full Connector Suite And Admin Console
 
-**Goal:** Expand to all branch types and provide admin workflows for connectors, ingestion runs, feature/task correction, link verification, source health, RBAC separation, and retries.
+**Goal:** Expand to all branch types and provide admin workflows for connectors, ingestion runs, API/governance signal intake, feature/task correction, link verification, source health, RBAC separation, and retries.
 
-**Requirements:** FTI-06, ROLE-06, LINK-12, ADMIN-01, ADMIN-02, ADMIN-03, ADMIN-04, ADMIN-05
+**Requirements:** FTI-06, ROLE-06, LINK-12, API-07, ADMIN-01, ADMIN-02, ADMIN-03, ADMIN-04, ADMIN-05
 
 **Success Criteria:**
 1. Connector dashboard represents the 6 products x 7 branches model.
@@ -90,6 +95,7 @@
 5. RBAC separates admin console workflows from user console workflows.
 6. Admin can inspect, verify, downgrade, or remove link relationships and see relationship confidence and last verification status.
 7. Admin can inspect and correct feature, task, UI path, and known-gap mappings.
+8. Admin can inspect API/search/tag/audit/webhook/job/analytics/report metadata used for governance and source health where authorized.
 
 **Dependencies:** Phase 2; can run partly in parallel with Phase 3 after ingestion primitives exist.
 
@@ -130,7 +136,7 @@
 
 ## Coverage Validation
 
-All 91 v1 requirements are mapped to exactly one phase.
+All 107 v1 requirements are mapped to exactly one phase.
 
 ---
 *Roadmap created: 2026-04-28*

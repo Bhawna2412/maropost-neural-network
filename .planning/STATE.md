@@ -9,7 +9,7 @@ See: .planning/PROJECT.md (updated 2026-04-28)
 
 ## Current Status
 
-Project initialized and architecture-refined from the user brief, DOCX blueprint, and referenced Vercel architecture page. Planning artifacts are ready for Phase 1 discussion and planning.
+Project initialized and architecture-refined from the user brief, DOCX blueprint, referenced Vercel architecture page, Galaxy hub topology, Vanilla API v2 endpoint surface, and shared system architecture image. Planning artifacts are ready for Phase 1 discussion and planning.
 
 ## Active Phase
 
@@ -18,7 +18,7 @@ Project initialized and architecture-refined from the user brief, DOCX blueprint
 | Phase | 1 |
 | Name | Product Shell |
 | Status | Pending |
-| Goal | Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, product overview pages, and base link graph schema. |
+| Goal | Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, Vanilla API v2 registry seed, product overview pages, and base link graph schema. |
 
 ## Memory
 
@@ -37,10 +37,14 @@ Project initialized and architecture-refined from the user brief, DOCX blueprint
 - Target stack is React + Vite + TypeScript, Node.js + TypeScript, Postgres, Redis, and vector retrieval with metadata filters.
 - Live Galaxy root is `https://galaxy.maropost.com/`. Valid product hub seeds include `/categories/commerce-cloud`, `/categories/marketing-cloud`, `/categories/merchandising-cloud`, `/categories/service-cloud`, `/categories/neto-by-maropost`, and `/categories/retail-express`.
 - `/categories/neto` is invalid. `/categories/retail-cloud` exists as a separate legacy/coming-soon category and must not be treated as Retail Express.
+- Vanilla API v2 base URL is `https://galaxy.maropost.com/api/v2` with Bearer auth. Model endpoint access with auth/permission metadata even though the Galaxy Hub is public.
+- MVP API groups include hierarchy (`/categories`, `/knowledge-bases`, `/knowledge-bases/{id}/navigation-tree`), articles/revisions/related links, discussions/comments/ideas, media/scrape/resources, search/tags, and governance/ops signals such as audit logs, webhooks, job queue health, analytics, reports, roles, and users where authorized.
+- Multimodal/NLP intake is required for text, links, screenshots/images, videos/transcripts, API examples, and conversation context. Preserve modality, source tier, extraction metadata, and evidence lineage.
+- Shared architecture image aligns with the plan: product shell branches, connector layer, processing layer, product intelligence layer, evidence tiers, admin/user consoles, intelligence outputs, and User Question -> Intent Router -> Tier-aware Retrieval -> Evidence Ranking -> Answer Generator flow.
 
 ## Next Command
 
 `$gsd-discuss-phase 1`
 
 ---
-*State updated: 2026-04-28 after Galaxy topology refinement*
+*State updated: 2026-04-28 after API and multimodal refinement*

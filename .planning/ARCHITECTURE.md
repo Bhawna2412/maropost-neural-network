@@ -217,6 +217,68 @@ The live Galaxy navigation exposes product hubs under `/categories/{product-slug
 
 These branch links are first-class `branch_hub` relationships from product nodes to branch/source nodes. Product page widgets also produce related links such as featured articles, discussions, ideas, resources, release notes, support links, status links, and video/tutorial links. Those should become relationship records, not plain URL fields.
 
+## Vanilla API v2 Source Contract
+
+Galaxy exposes a Vanilla API v2 surface at:
+
+```text
+https://galaxy.maropost.com/api/v2
+```
+
+The auth model is Bearer. The Galaxy Hub is public, but individual API operations may still require authorization or permissions, so the platform should model auth as endpoint metadata instead of assuming every route is equally available.
+
+The API must be represented as a source contract and endpoint registry, not a pasted list. Endpoint records should store method, path, resource group, purpose, auth/permission notes, expected authority, pagination behavior, connector ownership, last verified timestamp, and mapping targets.
+
+MVP endpoint groups:
+
+| Group | Key endpoints | Purpose |
+|-------|---------------|---------|
+| Hierarchy | `/categories`, `/categories/{id}`, `/knowledge-bases`, `/knowledge-bases/{id}/navigation-tree`, `/knowledge-bases/{id}/navigation-flat`, `/knowledge-categories` | Discover products, branches, folders, category paths, and navigation. |
+| Articles | `/articles`, `/articles/{id}`, `/articles/by-alias`, `/articles/{id}/articles-related`, `/articles/{id}/revisions`, `/article-revisions/{id}`, `/articles/{id}/translations` | Ingest canonical articles, revisions, aliases, related links, status, and language variants. |
+| Community and Ideas | `/discussions`, `/discussions/search`, `/discussions/idea`, `/discussions/question`, `/comments`, `/comments/search`, `/discussions/statuses` | Capture confusion, pain points, demand, answers, status, and user signals. |
+| Media and Resources | `/media`, `/media/scrape`, `/media/by-url`, `/assets/embed-script`, `/resources`, `/collections` | Capture attachments, scraped media, linked resources, training references, and embeddable assets. |
+| Discovery and Metadata | `/search`, `/tags`, `/keywords`, `/site-totals`, `/widgets` | Support discovery, tagging, source statistics, and source health comparisons. |
+| Governance and Operations | `/audit-logs`, `/webhooks`, `/webhooks/events`, `/job-queue/health-check`, `/analytics/*`, `/reports`, `/escalations`, `/roles`, `/users` | Feed source health, audit, observability, permissions, and governance signals where authorized. |
+
+API documentation itself is also a source branch. Endpoint definitions should map to product, module, feature, and task nodes so developer questions can retrieve technical contract evidence instead of generic help content.
+
+## Multimodal NLP And Input Processing
+
+The platform must understand user and source inputs across text, links, images, videos, and conversations. This is part of the Product Knowledge Operating System, not a standalone chat feature.
+
+Input modalities:
+
+- Text questions and long-form prompts.
+- URLs and pasted links.
+- Screenshots and UAT/product-observation images.
+- Training videos and video transcripts.
+- Community, support, or assistant conversation threads.
+- API endpoint definitions and response examples.
+
+Processing principles:
+
+1. Intent routing extracts product, branch, module, feature, task, role, modality, source family, and evidence need.
+2. Link intake creates source URL nodes and graph relationships before content is scraped or chunked.
+3. Image intake performs OCR and visual-context extraction, then stores the result as UAT/screenshot evidence with its original image reference.
+4. Video intake stores metadata, transcript chunks, timestamps, and relationships to training, feature, module, and task nodes.
+5. Conversation intake preserves turns, speakers/roles where available, timestamps, topic labels, and user signals.
+6. Every artifact, chunk, embedding, and evidence record stores modality metadata.
+7. Multimodal evidence does not outrank its source tier by default; a transcript, OCR result, or conversation quote inherits the authority and uncertainty of its source.
+
+## Architecture Diagram Alignment
+
+The shared loose architecture diagram fits the product model and should guide implementation shape. It reinforces these boundaries:
+
+- Galaxy Root Hub flows into product shells for the six Maropost products.
+- Product shells contain branch families for Community Discussions, Resources & Blogs, Help Articles, Product Ideas, Training & Videos, API Documentation, and Release Notes.
+- Connectors feed a processing layer: connector fetch, raw store, canonical artifacts, enrichment and reasoning, chunking and embeddings, module mapping, and read models/APIs.
+- Product Intelligence stores Product, Module, Branch, Folder, Article, and Chunk nodes.
+- Evidence is tiered: Tier 1 Help/API/Training, Tier 2 Release Notes, Tier 3 Internal Planning, Tier 4 Community/Ideas/Blogs, and Tier 5 UAT/Screenshots/Observations.
+- Admin Console covers ingestion runs, source health, module policies, gap review, UAT jobs, truth conflicts, and audit logs.
+- User Console covers documentation branches, knowledge hub, product overview, explorer, what changed, search, and evidence view.
+- Intelligence outputs include product-aware answers, release-note drift detection, content-gap insights, module truth view, admin-approved resolved truth, and citation-backed responses.
+- The user-answer path is User Question -> Intent Router -> Tier-aware Retrieval -> Evidence Ranking -> Answer Generator.
+
 ## Architecture Layers
 
 | Layer | Responsibility |
@@ -224,10 +286,12 @@ These branch links are first-class `branch_hub` relationships from product nodes
 | Source Hierarchy | Defines Galaxy root, products, branches, modules, folders, articles, chunks, evidence, and truth lineage. |
 | Feature & Task Intelligence | Models features, user tasks, UI journeys, permissions, common errors, role-specific needs, and known gaps. |
 | Link Intelligence | Stores hub links, canonical URLs, related links, module dependencies, cross-product dependencies, source references, and next-step links as graph relationships. |
+| API Source Contract | Registers Vanilla API v2 endpoint definitions, auth/permission metadata, connector ownership, and product/module/feature/task mapping targets. |
 | Connector | Fetches raw content per product and branch with isolated credentials and source-specific rules. |
+| Multimodal Intake | Normalizes text, URLs, images, screenshots, videos, transcripts, conversations, and API examples into source artifacts with modality metadata. |
 | Processing | Converts raw payloads through fetch, normalize, enrich, chunk, embed, and module mapping stages. |
-| Storage | Preserves immutable raw payloads, canonical artifacts, versions, chunks, embeddings, evidence, audit events, and truth records. |
-| Intelligence | Powers intent routing, tier-aware retrieval, evidence ranking, answers, gap analysis, and drift detection. |
+| Storage | Preserves immutable raw payloads, canonical artifacts, versions, chunks, embeddings, modality metadata, evidence, audit events, and truth records. |
+| Intelligence | Powers multimodal intent routing, tier-aware retrieval, evidence ranking, answers, gap analysis, and drift detection. |
 | Truth & Governance | Applies evidence tiers, source priority, module policies, conflict checks, human approval, and resolved truth records. |
 | Application | Provides RBAC-separated user and admin consoles. |
 | Observability | Tracks freshness, pipeline SLAs, failures, retries, dead letters, circuit breakers, logs, alerts, and audit trails. |
@@ -238,12 +302,13 @@ These branch links are first-class `branch_hub` relationships from product nodes
 2. Raw payload is stored immutably.
 3. Connector publishes `content.fetched`.
 4. Workers normalize raw content into canonical artifacts.
-5. Enrichment extracts headings, sections, feature candidates, task candidates, UI paths, module candidates, claims, references, outbound links, related articles, and search tags.
-6. Chunking creates semantic chunks using branch-specific strategies.
-7. Embedding generation writes vector records.
-8. Module, feature, and task mapping assigns chunks using category paths, content analysis, UI paths, source purpose, role hints, and module policies.
-9. Link intelligence creates or verifies relationship records between products, branches, modules, features, tasks, folders, articles, sections, chunks, evidence, truth, and source URL nodes.
-10. Evidence records are created for chunks that can support answers or truth resolution.
+5. Multimodal intake extracts link targets, OCR text, visual context, video transcripts, conversation turns, API endpoint definitions, and modality metadata where applicable.
+6. Enrichment extracts headings, sections, feature candidates, task candidates, UI paths, module candidates, claims, references, outbound links, related articles, API endpoints, media references, and search tags.
+7. Chunking creates semantic chunks using branch-specific and modality-specific strategies.
+8. Embedding generation writes vector records.
+9. Module, feature, and task mapping assigns chunks using category paths, content analysis, UI paths, source purpose, role hints, modality, API endpoint metadata, and module policies.
+10. Link intelligence creates or verifies relationship records between products, branches, modules, features, tasks, folders, articles, sections, chunks, evidence, truth, source URL nodes, media nodes, conversation nodes, and API endpoint nodes.
+11. Evidence records are created for chunks that can support answers or truth resolution.
 
 Each stage must be retryable independently. Failed stages use exponential backoff, dead letter queues, and circuit breakers.
 
@@ -251,12 +316,12 @@ Each stage must be retryable independently. Failed stages use exponential backof
 
 User questions flow through:
 
-1. Intent router: determines product, branch, module, feature, task, user role, and evidence needs.
+1. Intent router: determines product, branch, module, feature, task, user role, modality, source family, and evidence needs from text, links, images, videos, or conversation context.
 2. Tier-aware retrieval: searches filtered vector and keyword indexes.
 3. Role-aware source targeting: prefers source types that match the role and question purpose.
 4. Link expansion: follows trusted relationship records for related articles, module dependencies, release notes, training assets, API docs, tasks, features, and cross-product dependencies.
 5. Evidence ranking: combines source authority, source purpose, freshness, module/feature/task match, link confidence, semantic similarity, role fit, and conflict status.
-6. Answer generation: produces cited answers only from ranked evidence and flags low-confidence claims.
+6. Answer generation: produces cited answers only from ranked evidence, preserves modality/source trail, and flags low-confidence claims.
 
 ## Gap And Drift Signals
 
@@ -270,6 +335,8 @@ Gap analysis should use at least these signals:
 - Module policy drift: existing mappings no longer satisfy current policy rules.
 - Link drift: canonical URLs, related links, module dependencies, or cross-product dependencies are stale, broken, low-confidence, or no longer supported by evidence.
 - Feature/task drift: release notes or UAT evidence show a feature or user task changed but related help articles, API docs, training, or task journeys still describe old behavior.
+- API drift: endpoint definitions, article references, or developer documentation no longer match product behavior, release notes, or current API source metadata.
+- Multimodal drift: OCR, transcripts, screenshots, or conversation-derived observations disagree with higher-authority source evidence or become stale.
 
 ## Application Surfaces
 
@@ -279,7 +346,8 @@ Gap analysis should use at least these signals:
 - Product pages with overview, hierarchy/explorer, search, gaps, and source context.
 - Search with product, branch, module, feature, task, role, evidence tier, and freshness filters.
 - Link-aware navigation showing related articles, release notes, training, API docs, module dependencies, cross-product dependencies, and suggested next steps.
-- Answers with inline citations, role-aware framing, supporting chunks, confidence meter, uncertainty/conflict state, and feedback.
+- Natural-language and multimodal request intake for text, URLs, screenshots, videos, and conversation context.
+- Answers with inline citations, role-aware framing, supporting chunks, confidence meter, modality/source trail, uncertainty/conflict state, and feedback.
 
 ### Admin Console
 
@@ -287,6 +355,7 @@ Gap analysis should use at least these signals:
 - Feature, task, UI path, and role-purpose mapping.
 - Connector configuration and 42-instance dashboard.
 - Ingestion run monitoring.
+- Vanilla API v2 endpoint registry and connector coverage.
 - Source health dashboard.
 - Module policy editor.
 - Link relationship explorer and verification queue.
@@ -299,11 +368,13 @@ Gap analysis should use at least these signals:
 - Core entities: organizations, products, product branches, modules, features, tasks, role profiles.
 - Graph entities: knowledge nodes, relationship records, relationship verification events.
 - Ingestion: connectors, connector configs, ingestion runs, ingestion run steps.
-- Content: raw payloads, artifacts, artifact versions, chunks, chunk embeddings.
+- Content: raw payloads, artifacts, artifact versions, chunks, chunk embeddings, modality metadata.
+- API sources: endpoint registry, endpoint groups, endpoint versions, endpoint-product mappings, endpoint-feature/task mappings.
 - Knowledge structure: categories, folders, articles, module chunk mappings.
 - User journey structure: task steps, UI paths, permissions, common errors, expected results.
 - Intelligence: release notes, release change events, KB claims, gap insights.
 - Truth and governance: evidence records, truth records, conflict records, governance resolutions.
+- Multimodal evidence: source URLs, screenshots, OCR outputs, video transcripts, media assets, conversation threads, conversation turns, API examples.
 - UAT and audit: UAT runs, observations, screenshots, audit events.
 - Access control: users, roles, permissions.
 

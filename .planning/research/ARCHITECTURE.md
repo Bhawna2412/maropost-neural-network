@@ -2,7 +2,7 @@
 
 ## System Shape
 
-Maropost Neural Network should be built as a Product Knowledge Operating System with explicit layers: source hierarchy, feature/task intelligence, role/source semantics, link intelligence, connector, processing, storage, intelligence, truth/governance, application, and observability.
+Maropost Neural Network should be built as a Product Knowledge Operating System with explicit layers: source hierarchy, feature/task intelligence, role/source semantics, link intelligence, Vanilla API source contract, multimodal intake, connector, processing, storage, intelligence, truth/governance, application, and observability.
 
 ## Major Components
 
@@ -12,6 +12,8 @@ Maropost Neural Network should be built as a Product Knowledge Operating System 
 | Feature and task intelligence | Stores features, user tasks, UI paths, permissions, common errors, article sections, and known gaps | Search, answers, gap analysis, admin console |
 | Role and source semantics | Stores role profiles, source purposes, and retrieval preferences for different user needs | Intent router, retrieval, answer layer |
 | Link intelligence | Stores hub links, canonical URLs, related article links, module dependencies, cross-product dependencies, release note links, training links, API documentation links, and next-step links as graph relationships | Search, answers, gap analysis, governance |
+| Vanilla API source contract | Stores API base URL, endpoint registry, endpoint groups, Bearer auth metadata, permission notes, last verification, and mapping targets | Source registry, connectors, admin console, developer retrieval |
+| Multimodal intake | Normalizes text, links, images/screenshots, videos/transcripts, conversations, and API examples into artifacts with modality metadata | Processing pipeline, evidence store, intent router |
 | Source registry | Defines source families, roots, auth assumptions, priority, and crawl policy | Ingestion, governance |
 | Connector layer | Manages 42 product/branch connector instances with product-isolated credentials | Source registry, queue, raw payload store |
 | Recursive ingestion engine | Discovers source pages, captures raw content, records crawl runs and failures | Source registry, raw payload store, event bus |
@@ -28,14 +30,16 @@ Maropost Neural Network should be built as a Product Knowledge Operating System 
 ## Data Flow
 
 1. Admin seeds Galaxy root and verified product hub links, then defines products, branches, modules, features, tasks, roles, source purposes, connector instances, and source roots.
-2. Galaxy navigation and product hub widgets are parsed to discover branch hubs and related source links.
-3. Connectors fetch source content, store immutable raw payloads, and publish queue events.
-4. Processing workers normalize payloads into canonical artifacts with version history and content hashes.
-5. Enrichment extracts headings, sections, feature candidates, task candidates, UI paths, module candidates, references, keywords, and KB claims.
-6. Chunking creates branch-specific chunks with citations, evidence tiers, freshness, confidence, and module/feature/task metadata.
-7. Embeddings are generated and stored for vector retrieval with product/branch/module/feature/task filters.
-8. User queries run through intent routing, role-aware retrieval, tier-aware retrieval, evidence ranking, and cited answer generation.
-9. Gap, drift, and governance services inspect release changes, KB claims, feature/task coverage, freshness, feedback, conflicts, and evidence quality.
+2. Vanilla API v2 is registered as `https://galaxy.maropost.com/api/v2` with Bearer auth metadata, endpoint groups, and permission notes.
+3. Galaxy navigation, product hub widgets, Categories, Knowledge Bases, Knowledge Base Navigation, Articles, Article Revisions, Discussions, Comments, Media, Search, Tags, Audit Logs, and Webhooks are parsed where authorized to discover hierarchy and relationships.
+4. Connectors fetch source content, store immutable raw payloads, and publish queue events.
+5. Multimodal intake normalizes links, OCR outputs, screenshots, video transcripts, conversation turns, and API endpoint definitions into canonical artifacts with modality metadata.
+6. Processing workers normalize payloads into canonical artifacts with version history and content hashes.
+7. Enrichment extracts headings, sections, feature candidates, task candidates, UI paths, module candidates, API endpoints, media references, keywords, and KB claims.
+8. Chunking creates branch-specific and modality-specific chunks with citations, evidence tiers, freshness, confidence, and module/feature/task metadata.
+9. Embeddings are generated and stored for vector retrieval with product/branch/module/feature/task/modality filters.
+10. User queries run through multimodal intent routing, role-aware retrieval, tier-aware retrieval, evidence ranking, and cited answer generation.
+11. Gap, drift, and governance services inspect release changes, KB claims, feature/task coverage, API drift, multimodal observations, freshness, feedback, conflicts, and evidence quality.
 
 ## Suggested Build Order
 

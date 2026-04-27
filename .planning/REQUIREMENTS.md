@@ -66,6 +66,28 @@
 - [ ] **GAL-05**: System discovers branch hub links from Galaxy navigation and product hub widgets, including Help Articles, Resources & Blogs, Training & Videos, Community Discussions, Product Ideas, API Documentation, and Release Notes.
 - [ ] **GAL-06**: System stores product hub, branch hub, support/status, featured article, discussion, idea, resource, training, API, and release-note links as relationship records with verification status.
 
+### Vanilla API v2 Source Contract
+
+- [ ] **API-01**: System stores `https://galaxy.maropost.com/api/v2` as the Vanilla API v2 base URL with Bearer auth metadata, public Galaxy Hub visibility, and per-endpoint permission notes.
+- [ ] **API-02**: System maintains an endpoint registry with method, path, resource group, source purpose, expected authority, auth requirement, pagination support, last verified timestamp, and connector ownership.
+- [ ] **API-03**: System can discover product and branch hierarchy through Categories, Knowledge Bases, Knowledge Base Navigation, and Knowledge Categories endpoints.
+- [ ] **API-04**: System can ingest Articles, Article Revisions, article aliases, related articles, status, translations, drafts where authorized, and canonical article relationships.
+- [ ] **API-05**: System can ingest Community, Discussion, Comment, Product Idea, status, tag, bookmark, canonical URL, and user-signal records as lower-authority evidence and demand/confusion signals.
+- [ ] **API-06**: System can ingest Media, media scrape results, assets, attachments, training/video metadata, and resource references as multimodal or linked evidence sources.
+- [ ] **API-07**: System can ingest Search, Tags, Audit Logs, Webhooks, Job Queue health, Analytics, Reports/Escalations, Roles, and Users metadata as governance, operational, and source-health signals where authorized.
+- [ ] **API-08**: System maps API endpoint records and API documentation artifacts to products, branches, modules, features, tasks, link relationships, evidence records, and developer-oriented answers.
+
+### Multimodal NLP Processing
+
+- [ ] **NLP-01**: User requests can include text, links, images, screenshots, videos, and conversation context.
+- [ ] **NLP-02**: Intent routing extracts product, branch, module, feature, task, role, source family, evidence need, modality, and confidence from natural language and multimodal inputs.
+- [ ] **NLP-03**: Link intake fetches or scrapes provided URLs, creates source URL nodes, and stores resulting relationships and evidence metadata.
+- [ ] **NLP-04**: Image and screenshot intake performs OCR, visual-context extraction, source attribution, and stores outputs as UAT/screenshot/product-observation evidence.
+- [ ] **NLP-05**: Video intake supports metadata capture, transcript ingestion or generation, timeline-aware chunking, and training/source relationship mapping.
+- [ ] **NLP-06**: Conversation intake preserves turns, participants/roles where available, timestamps, topic labels, user signals, and evidence lineage for support, community, or assistant contexts.
+- [ ] **NLP-07**: Chunking, embeddings, and evidence records are modality-aware and preserve whether evidence came from article text, API endpoint, image, video transcript, link scrape, conversation, release note, or UAT observation.
+- [ ] **NLP-08**: Answer generation can cite multimodal evidence and expose the source trail without treating extracted OCR, transcripts, or conversation signals as higher authority than their source tier allows.
+
 ### Connectors And Ingestion
 
 - [ ] **ING-01**: Admin can configure connector instances per product and branch, supporting the 42-instance deployment model.
@@ -208,6 +230,22 @@
 | GAL-04 | Phase 1 | Pending |
 | GAL-05 | Phase 2 | Pending |
 | GAL-06 | Phase 2 | Pending |
+| API-01 | Phase 1 | Pending |
+| API-02 | Phase 1 | Pending |
+| API-03 | Phase 2 | Pending |
+| API-04 | Phase 2 | Pending |
+| API-05 | Phase 2 | Pending |
+| API-06 | Phase 2 | Pending |
+| API-07 | Phase 4 | Pending |
+| API-08 | Phase 2 | Pending |
+| NLP-01 | Phase 3 | Pending |
+| NLP-02 | Phase 3 | Pending |
+| NLP-03 | Phase 2 | Pending |
+| NLP-04 | Phase 2 | Pending |
+| NLP-05 | Phase 2 | Pending |
+| NLP-06 | Phase 2 | Pending |
+| NLP-07 | Phase 2 | Pending |
+| NLP-08 | Phase 3 | Pending |
 | ING-01 | Phase 2 | Pending |
 | ING-02 | Phase 2 | Pending |
 | ING-03 | Phase 2 | Pending |
@@ -255,10 +293,10 @@
 | OBS-04 | Phase 6 | Pending |
 
 **Coverage:**
-- v1 requirements: 91 total
-- Mapped to phases: 91
+- v1 requirements: 107 total
+- Mapped to phases: 107
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-04-28*
-*Last updated: 2026-04-28 after Galaxy topology refinement*
+*Last updated: 2026-04-28 after API and multimodal refinement*

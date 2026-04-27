@@ -24,6 +24,8 @@ Maropost Neural Network should become the internal product brain that knows ever
 - [ ] Implement Role Awareness for merchants, store staff, admins, developers, support agents, technical writers, product managers, customer success, and future customers.
 - [ ] Implement Source Purpose and Confidence Logic so each answer reflects source authority, source intent, freshness, agreement, conflict, and uncertainty.
 - [ ] Implement a Link Intelligence Layer that stores hub links, canonical URLs, related links, module links, source links, cross-product dependencies, and suggested next steps as graph relationship records.
+- [ ] Implement Vanilla API v2 source contract support with endpoint registry, Bearer auth metadata, hierarchy/article/community/media/governance endpoint groups, and product/module/feature/task mappings.
+- [ ] Implement multimodal NLP intake for text, links, screenshots/images, videos/transcripts, API endpoint examples, and conversation context.
 - [ ] Implement recursive ingestion connectors and event-driven processing.
 - [ ] Preserve immutable raw payloads, canonical artifacts, artifact versions, chunks, embeddings, and evidence records.
 - [ ] Provide search, explorer, product-aware answers, and citation-backed retrieval.
@@ -47,7 +49,11 @@ Core sources include Galaxy Help Articles, Release Notes, API Documentation, Res
 
 Galaxy source root is `https://galaxy.maropost.com/`. Product hubs use `/categories/{product-slug}`. Verified primary product hubs are Commerce Cloud (`/categories/commerce-cloud`), Marketing Cloud (`/categories/marketing-cloud`), Merchandising Cloud (`/categories/merchandising-cloud`), Service Cloud (`/categories/service-cloud`), Neto by Maropost (`/categories/neto-by-maropost`), and Retail Express by Maropost (`/categories/retail-express`). `/categories/neto` is not valid, and `/categories/retail-cloud` is a separate legacy/coming-soon Retail Cloud category.
 
-The architecture follows the blueprint from `/Users/0441mpind/Desktop/maropost-knowledge-universe-blueprint.docx` and the referenced Vercel architecture page. The key structural idea is a layered system: source hierarchy, feature/task intelligence, role awareness, source purpose, link intelligence, connector, processing, storage, intelligence, truth/governance, application, and observability.
+Galaxy Vanilla API v2 lives at `https://galaxy.maropost.com/api/v2` with Bearer auth. The hub is public, but endpoint access still needs to be modeled by permission and authorization metadata. The MVP should prioritize hierarchy and content discovery through Categories, Knowledge Bases, Knowledge Base Navigation, Articles, Article Revisions, Related Articles, Discussions, Comments, Media, Search, Tags, Audit Logs, Webhooks, Job Queue health, and governance/ops endpoints where authorized.
+
+The system must also process product intelligence inputs beyond text articles: pasted links, screenshots, UAT images, training videos, transcripts, API endpoint definitions/examples, and conversation threads. These inputs should become modality-aware artifacts, chunks, evidence records, and graph relationships with source tier and confidence intact.
+
+The architecture follows the blueprint from `/Users/0441mpind/Desktop/maropost-knowledge-universe-blueprint.docx`, the referenced Vercel architecture page, and the shared loose system architecture image. The key structural idea is a layered system: source hierarchy, feature/task intelligence, role awareness, source purpose, link intelligence, Vanilla API source contract, multimodal intake, connector, processing, storage, intelligence, truth/governance, application, and observability.
 
 The MVP is a clean foundation: product hierarchy engine, recursive ingestion connectors, artifact and chunk pipeline, search with citations, product-aware answer engine, admin console, source health dashboard, and stale-documentation gap analyzer. Later intelligence layers should build on this foundation instead of bypassing it.
 
@@ -63,6 +69,8 @@ Target stack: React + Vite + TypeScript frontend, Node.js + TypeScript backend, 
 - **Source purpose**: Help articles explain how, release notes explain what changed, API docs define technical behavior, training teaches workflows, community shows confusion, ideas show demand, resources educate, and UAT/screenshots prove behavior.
 - **Confidence logic**: High confidence requires agreeing evidence across strong source types; stale or low-authority-only evidence must be marked as low confidence or conflict.
 - **Link intelligence**: Links must be graph relationships with `from_node`, `to_node`, `relationship_type`, `source`, `confidence`, `created_at`, and `last_verified_at`; do not model important links as plain URL strings only.
+- **Vanilla API source contract**: API endpoints must be modeled as registry records with method, path, resource group, auth/permission metadata, purpose, last verification, connector ownership, and product/module/feature/task mappings.
+- **Multimodal NLP**: Text, links, images, screenshots, videos, transcripts, API examples, and conversations must preserve modality, source tier, extraction metadata, and evidence lineage.
 - **Product hierarchy**: Content must map to products, branches, modules, folders, articles, chunks, and evidence records - cross-product search and gap analysis depend on structured taxonomy.
 - **Governance**: Conflicting or weakly sourced information must be flagged, not silently blended - the platform is a truth-governed knowledge layer.
 - **MVP scope**: Build hierarchy, ingestion, artifact/chunk pipeline, source health, search, answers, admin console, and gap analyzer before advanced automation - a clean base prevents brittle AI behavior later.
@@ -84,6 +92,8 @@ Target stack: React + Vite + TypeScript frontend, Node.js + TypeScript backend, 
 | Add Feature and Task/User Journey layers | Product answers need to resolve user goals, features, UI paths, steps, permissions, common errors, and evidence instead of only matching article names | - Pending |
 | Add Role Awareness, Source Purpose, and Confidence Logic | Same feature needs different evidence and answer framing depending on role, source intent, freshness, agreement, and conflicts | - Pending |
 | Treat Galaxy navigation as the source topology seed | Product and branch hub links should be discovered from `https://galaxy.maropost.com/` navigation/payload and stored as graph relationships | - Pending |
+| Treat Vanilla API v2 as a source contract | Categories, KB navigation, articles, revisions, discussions, media, search, tags, audit, webhook, and governance endpoints provide structured ingestion and operational signals | - Pending |
+| Add multimodal NLP intake to the foundation | Product intelligence must understand requests and evidence from links, screenshots, videos, transcripts, API examples, and conversations, not just text articles | - Pending |
 
 ## Evolution
 
@@ -103,4 +113,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-04-28 after Galaxy topology refinement*
+*Last updated: 2026-04-28 after API and multimodal refinement*

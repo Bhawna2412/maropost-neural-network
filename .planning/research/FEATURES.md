@@ -38,6 +38,23 @@
 - Admin verification workflow for stale, broken, inferred, or low-confidence relationships.
 - Link-aware retrieval that can expand from a chunk/article/module to related evidence and next-step content.
 
+### Vanilla API v2 Source Contract
+
+- API base URL at `https://galaxy.maropost.com/api/v2`.
+- Bearer auth metadata with endpoint-level permission/authorization notes.
+- Endpoint registry for method, path, group, purpose, authority, pagination behavior, connector ownership, and last verification.
+- MVP endpoint groups for hierarchy, articles/revisions/related links, community/ideas/comments, media/scrape/resources, search/tags, and governance/ops signals.
+- API endpoint definitions mapped to products, modules, features, tasks, link relationships, and developer-facing evidence.
+
+### Multimodal NLP Processing
+
+- Natural-language intake for text questions, pasted links, screenshots/images, videos/transcripts, API endpoint examples, and conversation context.
+- Intent routing that extracts product, branch, module, feature, task, role, evidence need, source family, and modality.
+- OCR and visual-context extraction for UAT screenshots and product-observation images.
+- Video transcript ingestion and timeline-aware chunking for training content.
+- Conversation-turn preservation for community/support/assistant contexts.
+- Modality-aware chunks, embeddings, citations, evidence tiers, and confidence handling.
+
 ### Recursive Ingestion
 
 - Source families for Galaxy Help Articles, Release Notes, API Documentation, Training/Videos, Resources & Blogs, Community Discussions, Product Ideas, and UAT/Product Observations.
@@ -93,7 +110,9 @@
 2. Feature/task schema must exist before enrichment starts inferring user journeys from documentation.
 3. Role and source-purpose metadata must exist before retrieval can provide role-appropriate answers.
 4. Link graph schema must exist before ingestion starts emitting canonical, related, module, and cross-product relationships.
-5. Source registry and branch hub discovery must exist before recursive ingestion can be governed.
-6. Ingestion and chunking must exist before search and citations.
-7. Source health and link verification must exist before gap analysis is trustworthy.
-8. Admin/user console separation should be present before workflows become complex.
+5. API source contract and endpoint registry must exist before API-backed ingestion can be governed.
+6. Multimodal artifact metadata must exist before OCR, transcript, link scrape, or conversation evidence is indexed.
+7. Source registry and branch hub discovery must exist before recursive ingestion can be governed.
+8. Ingestion and chunking must exist before search and citations.
+9. Source health and link verification must exist before gap analysis is trustworthy.
+10. Admin/user console separation should be present before workflows become complex.
