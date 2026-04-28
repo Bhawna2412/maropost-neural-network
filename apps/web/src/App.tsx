@@ -38,6 +38,8 @@ import type {
   ManagedConfigRecord,
   MaropostProduct,
   ProductId,
+  KnowledgeChunkRecord,
+  SearchResultRecord,
   SourceArtifactRecord,
   UatEvidenceRecord
 } from "@maropost/core";
@@ -53,6 +55,8 @@ interface AppData {
   sourceArtifacts: SourceArtifactRecord[];
   sourceArtifactCounts: Record<string, number>;
   sourceMappingCounts: Record<string, number>;
+  chunkCount: number;
+  recentChunks: KnowledgeChunkRecord[];
   stackedApps: typeof stackedApps;
   storageMode: "seed" | "postgres";
 }
@@ -68,6 +72,8 @@ const seedData: AppData = {
   sourceArtifacts: [],
   sourceArtifactCounts: {},
   sourceMappingCounts: {},
+  chunkCount: 0,
+  recentChunks: [],
   stackedApps,
   storageMode: "seed"
 };
@@ -89,7 +95,11 @@ export function App() {
   const [apiStatus, setApiStatus] = useState<"loading" | "connected" | "fallback">("loading");
   const [artifactFilter, setArtifactFilter] = useState<"all" | SourceArtifactRecord["artifactType"]>("all");
   const [mappingStatus, setMappingStatus] = useState<"idle" | "running" | "done" | "failed">("idle");
+  const [chunkingStatus, setChunkingStatus] = useState<"idle" | "running" | "done" | "failed">("idle");
   const [reviewArtifacts, setReviewArtifacts] = useState<SourceArtifactRecord[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchResultRecord[]>([]);
+  const [searchStatus, setSearchStatus] = useState<"idle" | "running" | "done" | "failed">("idle");
   const activeProducts = useMemo(
     () => data.products.filter((product) => product.visibilityStatus === "active"),
     [data.products]
@@ -155,6 +165,41 @@ export function App() {
       .then(() => loadBootstrap().promise)
       .then(() => setMappingStatus("done"))
       .catch(() => setMappingStatus("failed"));
+  };
+
+  const runChunking = () => {
+    setChunkingStatus("running");
+    fetch(`${apiBaseUrl}/api/source-artifacts/chunk`, { method: "POST" })
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`Chunking returned ${response.status}`);
+        }
+        return response.json();
+      })
+      .then(() => loadBootstrap().promise)
+      .then(() => setChunkingStatus("done"))
+      .catch(() => setChunkingStatus("failed"));
+  };
+
+  const runSearch = () => {
+    if (searchQuery.trim().length < 2) {
+      setSearchResults([]);
+      setSearchStatus("idle");
+      return;
+    }
+    setSearchStatus("running");
+    fetch(`${apiBaseUrl}/api/search?q=${encodeURIComponent(searchQuery)}&productId=${selectedProduct.id}&limit=6`)
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`Search returned ${response.status}`);
+        }
+        return response.json() as Promise<SearchResultRecord[]>;
+      })
+      .then((payload) => {
+        setSearchResults(payload);
+        setSearchStatus("done");
+      })
+      .catch(() => setSearchStatus("failed"));
   };
 
   const totals = useMemo(() => {
@@ -229,7 +274,20 @@ export function App() {
           </div>
           <div className="search-box">
             <Search size={18} aria-hidden />
-            <span>Search product, module, feature, task, evidence</span>
+            <input
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  runSearch();
+                }
+              }}
+              placeholder="Search product, module, feature, task, evidence"
+              aria-label="Search knowledge chunks"
+            />
+            <button type="button" onClick={runSearch} disabled={searchStatus === "running"}>
+              Search
+            </button>
           </div>
         </header>
 
@@ -272,6 +330,7 @@ export function App() {
             value={Object.values(data.sourceArtifactCounts).reduce((sum, count) => sum + count, 0).toString()}
             detail="Pulled from Galaxy"
           />
+          <MetricTile icon={FileSearch} label="Chunks" value={data.chunkCount.toString()} detail="Evidence-backed retrieval units" />
           <MetricTile icon={Activity} label="Signals" value={totals.totalSignals.toString()} detail="Knowledge quality candidates" />
         </section>
 
@@ -287,6 +346,41 @@ export function App() {
         </section>
 
         <ProductDetail product={selectedProduct} evidence={selectedContext.evidence} signals={selectedContext.signals} />
+
+        {searchResults.length > 0 && (
+          <section className="source-artifacts-band" id="search-results">
+            <div className="detail-header">
+              <div>
+                <p className="eyebrow">Citation-ready search</p>
+                <h2>Search Results</h2>
+                <p>Chunk-level matches scoped to {selectedProduct.label}, with source URLs and ontology paths preserved.</p>
+              </div>
+            </div>
+            <div className="artifact-table">
+              {searchResults.map((result) => (
+                <article className="artifact-row" key={result.chunk.id}>
+                  <div>
+                    <strong>{result.chunk.title}</strong>
+                    <a href={result.chunk.sourceUrl} target="_blank" rel="noreferrer">
+                      {result.chunk.sourceUrl}
+                    </a>
+                    <small className="ontology-path">{result.chunk.content.slice(0, 240)}{result.chunk.content.length > 240 ? "..." : ""}</small>
+                  </div>
+                  <div className="artifact-meta">
+                    <span>{result.chunk.productId}</span>
+                    <span>{result.chunk.moduleId ?? "module pending"}</span>
+                    <span>{result.chunk.tokenEstimate} tokens</span>
+                    <span>score {result.score.toFixed(1)}</span>
+                    {result.matchedTerms.map((term) => (
+                      <span key={term}>{term}</span>
+                    ))}
+                  </div>
+                  {result.chunk.ontologyPath.length > 0 && <small className="ontology-path">{result.chunk.ontologyPath.join(" > ")}</small>}
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="two-column">
           <Panel id="evidence" title="UAT Evidence Core" icon={TestTubeDiagonal}>
@@ -395,6 +489,37 @@ export function App() {
         </section>
 
         <section className="two-column">
+          <Panel title="Chunk + Evidence Pipeline" icon={FileSearch}>
+            <div className="pipeline-header">
+              <div>
+                <strong>{data.chunkCount} chunks indexed</strong>
+                <span>Mapped articles become citation-ready evidence records.</span>
+              </div>
+              <button type="button" className="run-map-button" onClick={runChunking} disabled={chunkingStatus === "running"}>
+                {chunkingStatus === "running" ? "Chunking" : "Run chunking"}
+              </button>
+            </div>
+            <div className="record-list">
+              {data.recentChunks.map((chunk) => (
+                <article className="record-row review-row" key={chunk.id}>
+                  <div>
+                    <strong>{chunk.title}</strong>
+                    <span>{chunk.content.slice(0, 140)}{chunk.content.length > 140 ? "..." : ""}</span>
+                    {chunk.ontologyPath.length > 0 && <small>{chunk.ontologyPath.join(" > ")}</small>}
+                  </div>
+                  <div className="record-meta">
+                    <span>{chunk.productId ?? "root"}</span>
+                    <span>{chunk.tokenEstimate} tokens</span>
+                    <span>{chunk.evidenceId.replace("evidence-", "")}</span>
+                  </div>
+                </article>
+              ))}
+              {data.recentChunks.length === 0 && <p className="empty-note">No chunks are available yet. Run chunking after artifact mapping.</p>}
+              {chunkingStatus === "done" && <p className="empty-note">Chunking completed and evidence records were refreshed.</p>}
+              {chunkingStatus === "failed" && <p className="empty-note">Chunking failed. Check the API logs before retrying.</p>}
+            </div>
+          </Panel>
+
           <Panel id="admin" title="Admin-Managed Configuration" icon={Settings2}>
             <div className="config-grid">
               {data.managedConfigs.map((config) => (

@@ -19,10 +19,14 @@ import type {
   ManagedConfigRecord,
   MaropostProduct,
   ProductId,
+  KnowledgeChunkRecord,
+  ChunkingRun,
+  SearchResultRecord,
   SourceArtifactRecord,
   ArtifactMappingResult,
   UatEvidenceRecord
 } from "../../../packages/core/src/index.ts";
+import { buildChunksForArtifact } from "./chunker.ts";
 
 const { Pool } = pg;
 
@@ -37,6 +41,8 @@ export interface KnowledgeState {
   sourceArtifacts: SourceArtifactRecord[];
   sourceArtifactCounts: Record<string, number>;
   sourceMappingCounts: Record<string, number>;
+  chunkCount: number;
+  recentChunks: KnowledgeChunkRecord[];
   stackedApps: typeof stackedApps;
   storageMode: "seed" | "postgres";
 }
@@ -78,6 +84,8 @@ export class KnowledgeRepository {
         sourceArtifacts: [],
         sourceArtifactCounts: {},
         sourceMappingCounts: {},
+        chunkCount: 0,
+        recentChunks: [],
         stackedApps,
         storageMode: "seed"
       };
@@ -94,6 +102,8 @@ export class KnowledgeRepository {
       sourceArtifacts: await this.getSourceArtifacts({ limit: 50 }),
       sourceArtifactCounts: await this.getSourceArtifactCounts(),
       sourceMappingCounts: await this.getSourceMappingCounts(),
+      chunkCount: await this.getChunkCount(),
+      recentChunks: await this.getChunks({ limit: 8 }),
       stackedApps,
       storageMode: "postgres"
     };
@@ -402,6 +412,185 @@ export class KnowledgeRepository {
     );
 
     return Object.fromEntries(result.rows.map((row) => [row.mapping_status, Number(row.count)]));
+  }
+
+  async getChunkCount(): Promise<number> {
+    if (!this.pool) {
+      return 0;
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<{ count: string }>("select count(*) from artifact_chunks");
+    return Number(result.rows[0]?.count ?? 0);
+  }
+
+  async getChunks(filters: { productId?: ProductId | null; limit?: number } = {}): Promise<KnowledgeChunkRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+
+    if (filters.productId) {
+      values.push(filters.productId);
+      conditions.push(`product_id = $${values.length}`);
+    }
+
+    values.push(Math.min(Math.max(filters.limit ?? 25, 1), 100));
+    const limitIndex = values.length;
+    const where = conditions.length > 0 ? `where ${conditions.join(" and ")}` : "";
+    const result = await this.pool.query<{
+      id: string;
+      artifact_id: string;
+      product_id: ProductId | null;
+      module_id: string | null;
+      branch_id: KnowledgeChunkRecord["branchId"];
+      chunk_index: number;
+      title: string;
+      content: string;
+      token_estimate: number;
+      evidence_id: string;
+      source_url: string;
+      ontology_path: string[];
+      created_at: Date;
+    }>(
+      `select id, artifact_id, product_id, module_id, branch_id, chunk_index, title, content, token_estimate,
+        evidence_id, source_url, ontology_path, created_at
+       from artifact_chunks
+       ${where}
+       order by created_at desc, title asc, chunk_index asc
+       limit $${limitIndex}`,
+      values
+    );
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      artifactId: row.artifact_id,
+      productId: row.product_id,
+      moduleId: row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id,
+      branchId: row.branch_id,
+      chunkIndex: row.chunk_index,
+      title: row.title,
+      content: row.content,
+      tokenEstimate: row.token_estimate,
+      evidenceId: row.evidence_id,
+      sourceUrl: row.source_url,
+      ontologyPath: row.ontology_path,
+      createdAt: row.created_at.toISOString()
+    }));
+  }
+
+  async searchChunks(query: string, filters: { productId?: ProductId | null; limit?: number } = {}): Promise<SearchResultRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    const terms = query
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .map((term) => term.trim())
+      .filter((term) => term.length >= 2)
+      .slice(0, 8);
+
+    if (terms.length === 0) {
+      return [];
+    }
+
+    const chunks = await this.getChunks({ productId: filters.productId, limit: 100 });
+    return chunks
+      .map((chunk) => {
+        const haystack = `${chunk.title} ${chunk.content} ${chunk.ontologyPath.join(" ")}`.toLowerCase();
+        const matchedTerms = terms.filter((term) => haystack.includes(term));
+        const titleHits = matchedTerms.filter((term) => chunk.title.toLowerCase().includes(term)).length;
+        const pathHits = matchedTerms.filter((term) => chunk.ontologyPath.join(" ").toLowerCase().includes(term)).length;
+        return {
+          chunk,
+          score: matchedTerms.length + titleHits * 1.5 + pathHits * 0.75,
+          matchedTerms
+        };
+      })
+      .filter((result) => result.score > 0)
+      .sort((left, right) => right.score - left.score || left.chunk.title.localeCompare(right.chunk.title))
+      .slice(0, Math.min(Math.max(filters.limit ?? 10, 1), 25));
+  }
+
+  async chunkMappedArtifacts(): Promise<ChunkingRun> {
+    if (!this.pool) {
+      return { artifactsProcessed: 0, chunksCreated: 0, evidenceCreated: 0 };
+    }
+
+    await this.initialize();
+    const artifacts = await this.getSourceArtifacts({ artifactType: "article", mappingStatus: "mapped", limit: 250 });
+    let chunksCreated = 0;
+    let evidenceCreated = 0;
+
+    for (const artifact of artifacts) {
+      const chunks = buildChunksForArtifact(artifact);
+      if (chunks.length === 0) {
+        continue;
+      }
+
+      await this.pool.query("delete from artifact_chunks where artifact_id = $1", [artifact.id]);
+      for (const chunk of chunks) {
+        await this.pool.query(
+          `insert into evidence_records (
+            id, evidence_type, source_family, evidence_tier, product_id, module_id, source_url, title, summary,
+            freshness, confidence, metadata
+          ) values ($1, 'chunk', $2, $3, $4, $5, $6, $7, $8, 'current', $9, $10)
+          on conflict (id) do update set title = excluded.title, summary = excluded.summary,
+          confidence = excluded.confidence, metadata = excluded.metadata`,
+          [
+            chunk.evidenceId,
+            artifact.sourceFamily,
+            artifact.branchId === "release-notes" ? "tier-2" : artifact.branchId === "community-discussions" ? "tier-4" : "tier-1",
+            artifact.productId,
+            artifact.productId && artifact.moduleId ? `${artifact.productId}-${artifact.moduleId}` : null,
+            artifact.sourceUrl,
+            chunk.title,
+            chunk.content.slice(0, 420),
+            artifact.mappingConfidence ?? 0.65,
+            JSON.stringify({
+              artifactId: artifact.id,
+              chunkId: chunk.id,
+              ontologyPath: chunk.ontologyPath,
+              branchId: artifact.branchId
+            })
+          ]
+        );
+        evidenceCreated += 1;
+
+        await this.pool.query(
+          `insert into artifact_chunks (
+            id, artifact_id, product_id, module_id, branch_id, chunk_index, title, content, token_estimate,
+            evidence_id, source_url, ontology_path, created_at
+          ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          on conflict (artifact_id, chunk_index) do update set id = excluded.id, product_id = excluded.product_id,
+          module_id = excluded.module_id, branch_id = excluded.branch_id, title = excluded.title, content = excluded.content,
+          token_estimate = excluded.token_estimate, evidence_id = excluded.evidence_id, source_url = excluded.source_url,
+          ontology_path = excluded.ontology_path, created_at = excluded.created_at`,
+          [
+            chunk.id,
+            chunk.artifactId,
+            chunk.productId,
+            chunk.productId && chunk.moduleId ? `${chunk.productId}-${chunk.moduleId}` : null,
+            chunk.branchId,
+            chunk.chunkIndex,
+            chunk.title,
+            chunk.content,
+            chunk.tokenEstimate,
+            chunk.evidenceId,
+            chunk.sourceUrl,
+            JSON.stringify(chunk.ontologyPath),
+            chunk.createdAt
+          ]
+        );
+        chunksCreated += 1;
+      }
+    }
+
+    return { artifactsProcessed: artifacts.length, chunksCreated, evidenceCreated };
   }
 
   async updateArtifactMappings(results: ArtifactMappingResult[]) {

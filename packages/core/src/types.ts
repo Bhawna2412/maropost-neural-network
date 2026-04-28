@@ -234,6 +234,34 @@ export interface SourceArtifactRecord {
   lastFetchedAt: string;
 }
 
+export interface KnowledgeChunkRecord {
+  id: string;
+  artifactId: string;
+  productId: ProductId | null;
+  moduleId: string | null;
+  branchId: BranchId | null;
+  chunkIndex: number;
+  title: string;
+  content: string;
+  tokenEstimate: number;
+  evidenceId: string;
+  sourceUrl: string;
+  ontologyPath: string[];
+  createdAt: string;
+}
+
+export interface ChunkingRun {
+  artifactsProcessed: number;
+  chunksCreated: number;
+  evidenceCreated: number;
+}
+
+export interface SearchResultRecord {
+  chunk: KnowledgeChunkRecord;
+  score: number;
+  matchedTerms: string[];
+}
+
 export interface ArtifactMappingResult {
   artifactId: string;
   productId: ProductId | null;

@@ -29,6 +29,7 @@ const productSummary = async () => {
     moduleCount: state.products.reduce((sum, product) => sum + product.modules.length, 0),
     uatEvidenceCount: state.uatEvidence.length,
     qualitySignalCount: state.qualitySignals.length,
+    chunkCount: state.chunkCount,
     connectorCount: state.connectorConfigs.length
   };
 };
@@ -138,6 +139,35 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
 
   if (path === "/api/source-artifacts/mapping-counts" && request.method === "GET") {
     sendJson(response, 200, await repository.getSourceMappingCounts());
+    return;
+  }
+
+  if (path === "/api/chunks" && request.method === "GET") {
+    sendJson(
+      response,
+      200,
+      await repository.getChunks({
+        productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
+        limit: Number.parseInt(url.searchParams.get("limit") ?? "25", 10)
+      })
+    );
+    return;
+  }
+
+  if (path === "/api/search" && request.method === "GET") {
+    sendJson(
+      response,
+      200,
+      await repository.searchChunks(url.searchParams.get("q") ?? "", {
+        productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
+        limit: Number.parseInt(url.searchParams.get("limit") ?? "10", 10)
+      })
+    );
+    return;
+  }
+
+  if (path === "/api/source-artifacts/chunk" && request.method === "POST") {
+    sendJson(response, 200, await repository.chunkMappedArtifacts());
     return;
   }
 

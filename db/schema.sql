@@ -185,6 +185,23 @@ create table if not exists source_artifacts (
   unique (connector_id, source_url)
 );
 
+create table if not exists artifact_chunks (
+  id text primary key,
+  artifact_id text not null references source_artifacts(id) on delete cascade,
+  product_id text references products(id),
+  module_id text references product_modules(id),
+  branch_id text,
+  chunk_index integer not null,
+  title text not null,
+  content text not null,
+  token_estimate integer not null default 0,
+  evidence_id text not null references evidence_records(id),
+  source_url text not null,
+  ontology_path jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  unique (artifact_id, chunk_index)
+);
+
 alter table source_artifacts add column if not exists module_id text references product_modules(id);
 alter table source_artifacts add column if not exists branch_id text;
 alter table source_artifacts add column if not exists mapping_scope text not null default 'review';
@@ -193,6 +210,9 @@ alter table source_artifacts add column if not exists mapping_confidence numeric
 alter table source_artifacts add column if not exists mapping_rationale text;
 alter table source_artifacts add column if not exists ontology_path jsonb not null default '[]'::jsonb;
 
+create index if not exists artifact_chunks_artifact_idx on artifact_chunks(artifact_id);
+create index if not exists artifact_chunks_product_idx on artifact_chunks(product_id);
+create index if not exists artifact_chunks_branch_idx on artifact_chunks(branch_id);
 create index if not exists relationship_records_from_idx on relationship_records(from_node_id);
 create index if not exists relationship_records_to_idx on relationship_records(to_node_id);
 create index if not exists evidence_records_product_idx on evidence_records(product_id);
