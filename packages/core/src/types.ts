@@ -212,8 +212,12 @@ export interface SourceArtifactRecord {
   sourceFamily: SourceFamily;
   productId: ProductId | null;
   moduleId: string | null;
+  branchId: BranchId | null;
+  mappingScope: "product" | "global" | "ignored" | "review";
   mappingStatus: "unmapped" | "mapped" | "needs-review" | "ignored";
   mappingConfidence: number | null;
+  mappingRationale: string | null;
+  ontologyPath: string[];
   sourceUrl: string;
   title: string;
   artifactType: "category" | "knowledge-base" | "article" | "discussion" | "media" | "api-response" | "unknown";
@@ -226,8 +230,11 @@ export interface ArtifactMappingResult {
   artifactId: string;
   productId: ProductId | null;
   moduleId: string | null;
+  branchId: BranchId | null;
+  mappingScope: SourceArtifactRecord["mappingScope"];
   mappingStatus: SourceArtifactRecord["mappingStatus"];
   mappingConfidence: number | null;
+  ontologyPath: string[];
   rationale: string;
 }
 
@@ -236,5 +243,6 @@ export interface ArtifactMappingRun {
   mapped: number;
   needsReview: number;
   unmapped: number;
+  ignored: number;
   results: ArtifactMappingResult[];
 }

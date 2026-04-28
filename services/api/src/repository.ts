@@ -272,8 +272,12 @@ export class KnowledgeRepository {
       source_family: SourceArtifactRecord["sourceFamily"];
       product_id: ProductId | null;
       module_id: string | null;
+      branch_id: SourceArtifactRecord["branchId"];
+      mapping_scope: SourceArtifactRecord["mappingScope"];
       mapping_status: SourceArtifactRecord["mappingStatus"];
       mapping_confidence: string | null;
+      mapping_rationale: string | null;
+      ontology_path: string[];
       source_url: string;
       title: string;
       artifact_type: SourceArtifactRecord["artifactType"];
@@ -281,7 +285,8 @@ export class KnowledgeRepository {
       discovered_at: Date;
       last_fetched_at: Date;
     }>(
-      `select id, connector_id, source_family, product_id, module_id, mapping_status, mapping_confidence,
+      `select id, connector_id, source_family, product_id, module_id, branch_id, mapping_scope, mapping_status,
+        mapping_confidence, mapping_rationale, ontology_path,
         source_url, title, artifact_type, raw, discovered_at, last_fetched_at
        from source_artifacts
        ${where}
@@ -296,8 +301,12 @@ export class KnowledgeRepository {
       sourceFamily: row.source_family,
       productId: row.product_id,
       moduleId: row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id,
+      branchId: row.branch_id,
+      mappingScope: row.mapping_scope,
       mappingStatus: row.mapping_status,
       mappingConfidence: row.mapping_confidence === null ? null : Number(row.mapping_confidence),
+      mappingRationale: row.mapping_rationale,
+      ontologyPath: row.ontology_path,
       sourceUrl: row.source_url,
       title: row.title,
       artifactType: row.artifact_type,
@@ -319,8 +328,12 @@ export class KnowledgeRepository {
       source_family: SourceArtifactRecord["sourceFamily"];
       product_id: ProductId | null;
       module_id: string | null;
+      branch_id: SourceArtifactRecord["branchId"];
+      mapping_scope: SourceArtifactRecord["mappingScope"];
       mapping_status: SourceArtifactRecord["mappingStatus"];
       mapping_confidence: string | null;
+      mapping_rationale: string | null;
+      ontology_path: string[];
       source_url: string;
       title: string;
       artifact_type: SourceArtifactRecord["artifactType"];
@@ -328,7 +341,8 @@ export class KnowledgeRepository {
       discovered_at: Date;
       last_fetched_at: Date;
     }>(
-      `select id, connector_id, source_family, product_id, module_id, mapping_status, mapping_confidence,
+      `select id, connector_id, source_family, product_id, module_id, branch_id, mapping_scope, mapping_status,
+        mapping_confidence, mapping_rationale, ontology_path,
         source_url, title, artifact_type, raw, discovered_at, last_fetched_at
        from source_artifacts
        where id = $1`,
@@ -345,8 +359,12 @@ export class KnowledgeRepository {
       sourceFamily: row.source_family,
       productId: row.product_id,
       moduleId: row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id,
+      branchId: row.branch_id,
+      mappingScope: row.mapping_scope,
       mappingStatus: row.mapping_status,
       mappingConfidence: row.mapping_confidence === null ? null : Number(row.mapping_confidence),
+      mappingRationale: row.mapping_rationale,
+      ontologyPath: row.ontology_path,
       sourceUrl: row.source_url,
       title: row.title,
       artifactType: row.artifact_type,
@@ -393,15 +411,23 @@ export class KnowledgeRepository {
         `update source_artifacts
          set product_id = $2,
              module_id = case when $2::text is null or $3::text is null then null else concat($2::text, '-', $3::text) end,
-             mapping_status = $4,
-             mapping_confidence = $5
+             branch_id = $4,
+             mapping_scope = $5,
+             mapping_status = $6,
+             mapping_confidence = $7,
+             mapping_rationale = $8,
+             ontology_path = $9
          where id = $1`,
         [
           result.artifactId,
           result.productId,
           result.moduleId,
+          result.branchId,
+          result.mappingScope,
           result.mappingStatus,
-          result.mappingConfidence
+          result.mappingConfidence,
+          result.rationale,
+          JSON.stringify(result.ontologyPath)
         ]
       );
     }
@@ -455,23 +481,29 @@ export class KnowledgeRepository {
     for (const artifact of artifacts) {
       await this.pool.query(
         `insert into source_artifacts (
-          id, connector_id, source_family, product_id, module_id, mapping_status, mapping_confidence,
-          source_url, title, artifact_type, raw, discovered_at, last_fetched_at
-        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          id, connector_id, source_family, product_id, module_id, branch_id, mapping_scope, mapping_status,
+          mapping_confidence, mapping_rationale, ontology_path, source_url, title, artifact_type, raw,
+          discovered_at, last_fetched_at
+        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
         on conflict (connector_id, source_url) do update set
           title = excluded.title,
           raw = excluded.raw,
           artifact_type = excluded.artifact_type,
           last_fetched_at = excluded.last_fetched_at,
-          mapping_status = coalesce(source_artifacts.mapping_status, excluded.mapping_status)`,
+          mapping_status = coalesce(source_artifacts.mapping_status, excluded.mapping_status),
+          ontology_path = case when source_artifacts.ontology_path = '[]'::jsonb then excluded.ontology_path else source_artifacts.ontology_path end`,
         [
           artifact.id,
           artifact.connectorId,
           artifact.sourceFamily,
           artifact.productId,
           artifact.moduleId,
+          artifact.branchId,
+          artifact.mappingScope,
           artifact.mappingStatus,
           artifact.mappingConfidence,
+          artifact.mappingRationale,
+          JSON.stringify(artifact.ontologyPath),
           artifact.sourceUrl,
           artifact.title,
           artifact.artifactType,

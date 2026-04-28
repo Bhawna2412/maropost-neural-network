@@ -161,8 +161,12 @@ create table if not exists source_artifacts (
   source_family text not null,
   product_id text references products(id),
   module_id text references product_modules(id),
+  branch_id text,
+  mapping_scope text not null default 'review' check (mapping_scope in ('product', 'global', 'ignored', 'review')),
   mapping_status text not null default 'unmapped' check (mapping_status in ('unmapped', 'mapped', 'needs-review', 'ignored')),
   mapping_confidence numeric(5, 4) check (mapping_confidence is null or (mapping_confidence >= 0 and mapping_confidence <= 1)),
+  mapping_rationale text,
+  ontology_path jsonb not null default '[]'::jsonb,
   source_url text not null,
   title text not null,
   artifact_type text not null,
@@ -173,8 +177,12 @@ create table if not exists source_artifacts (
 );
 
 alter table source_artifacts add column if not exists module_id text references product_modules(id);
+alter table source_artifacts add column if not exists branch_id text;
+alter table source_artifacts add column if not exists mapping_scope text not null default 'review';
 alter table source_artifacts add column if not exists mapping_status text not null default 'unmapped';
 alter table source_artifacts add column if not exists mapping_confidence numeric(5, 4);
+alter table source_artifacts add column if not exists mapping_rationale text;
+alter table source_artifacts add column if not exists ontology_path jsonb not null default '[]'::jsonb;
 
 create index if not exists relationship_records_from_idx on relationship_records(from_node_id);
 create index if not exists relationship_records_to_idx on relationship_records(to_node_id);

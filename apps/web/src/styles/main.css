@@ -661,6 +661,13 @@ h2 {
   border-radius: 6px;
 }
 
+.artifact-row .ontology-path {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .artifact-row strong,
 .artifact-row a {
   display: block;

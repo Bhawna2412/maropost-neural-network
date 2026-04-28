@@ -343,9 +343,13 @@ export function App() {
                   <div className="artifact-meta">
                     <span>{artifact.artifactType}</span>
                     <span className={`mapping-pill ${artifact.mappingStatus}`}>{artifact.mappingStatus}</span>
+                    <span>{artifact.mappingScope}</span>
                     <span>{artifact.productId ?? "product unmapped"}</span>
                     <span>{artifact.moduleId ?? "module unmapped"}</span>
+                    <span>{artifact.branchId ?? "branch pending"}</span>
+                    {artifact.mappingConfidence !== null && <span>{Math.round(artifact.mappingConfidence * 100)}%</span>}
                   </div>
+                  {artifact.ontologyPath.length > 0 && <small className="ontology-path">{artifact.ontologyPath.join(" > ")}</small>}
                 </article>
               ))
             ) : (

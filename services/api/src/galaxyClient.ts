@@ -57,25 +57,30 @@ export class GalaxyClient {
     for (const target of targets) {
       const payload = await this.fetchJson<GalaxyListResponse | unknown[]>(config.baseUrl, target.path);
       const records = listFromResponse(payload);
-      records.forEach((record, index) => {
-        const title = titleFromRecord(record, `${config.label} ${target.type} ${index + 1}`);
-        const sourceUrl = urlFromRecord(config.baseUrl, target.path, record, `${target.type}-${index + 1}`);
+      for (const [index, record] of records.entries()) {
+        const enrichedRecord = target.type === "article" ? await this.fetchArticleDetail(config.baseUrl, record) : record;
+        const title = titleFromRecord(enrichedRecord, `${config.label} ${target.type} ${index + 1}`);
+        const sourceUrl = urlFromRecord(config.baseUrl, target.path, enrichedRecord, `${target.type}-${index + 1}`);
         artifacts.push({
           id: artifactId(config.id, target.type, sourceUrl),
           connectorId: config.id,
           sourceFamily: config.sourceFamily,
           productId: null,
           moduleId: null,
+          branchId: null,
+          mappingScope: "review",
           mappingStatus: "unmapped",
           mappingConfidence: null,
+          mappingRationale: null,
+          ontologyPath: [],
           sourceUrl,
           title,
           artifactType: target.type,
-          raw: record,
+          raw: enrichedRecord,
           discoveredAt,
           lastFetchedAt: discoveredAt
         });
-      });
+      }
     }
 
     return artifacts;
@@ -94,5 +99,21 @@ export class GalaxyClient {
     }
 
     return (await response.json()) as T;
+  }
+
+  private async fetchArticleDetail(baseUrl: string, record: unknown) {
+    if (!record || typeof record !== "object") {
+      return record;
+    }
+    const articleID = (record as Record<string, unknown>).articleID ?? (record as Record<string, unknown>).id;
+    if (typeof articleID !== "number" && typeof articleID !== "string") {
+      return record;
+    }
+
+    try {
+      return await this.fetchJson<unknown>(baseUrl, `/articles/${articleID}`);
+    } catch {
+      return record;
+    }
   }
 }
