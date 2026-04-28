@@ -119,6 +119,11 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  if (path === "/api/source-coverage" && request.method === "GET") {
+    sendJson(response, 200, await repository.getSourceCoverage());
+    return;
+  }
+
   if (path === "/api/source-artifacts" && request.method === "GET") {
     sendJson(
       response,

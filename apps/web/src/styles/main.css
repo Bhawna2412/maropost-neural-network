@@ -642,6 +642,90 @@ h2 {
   opacity: 0.7;
 }
 
+.coverage-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.coverage-summary span {
+  min-height: 48px;
+  padding: 9px;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.coverage-summary strong {
+  display: block;
+  color: var(--text);
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+.coverage-list {
+  display: grid;
+  gap: 8px;
+  max-height: 520px;
+  overflow: auto;
+}
+
+.coverage-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.9fr);
+  gap: 10px;
+  align-items: center;
+  min-height: 58px;
+  padding: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.coverage-row strong,
+.coverage-row span {
+  display: block;
+}
+
+.coverage-row span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.coverage-metrics {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.coverage-metrics span {
+  min-height: 24px;
+  padding: 4px 7px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.coverage-status.chunked {
+  color: #2e604f;
+  background: #e5f5ef;
+}
+
+.coverage-status.pulled {
+  color: #7b4a09;
+  background: #fff3d8;
+}
+
+.coverage-status.not-pulled {
+  color: #8f1c35;
+  background: #ffe8ee;
+}
+
 .artifact-counts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -951,12 +1035,14 @@ h2 {
   .hero-band,
   .two-column,
   .detail-header,
-  .artifact-row {
+  .artifact-row,
+  .coverage-row {
     display: grid;
     grid-template-columns: 1fr;
   }
 
-  .artifact-meta {
+  .artifact-meta,
+  .coverage-metrics {
     justify-content: flex-start;
   }
 

@@ -40,6 +40,7 @@ import type {
   ProductId,
   KnowledgeChunkRecord,
   SearchResultRecord,
+  SourceCoverageRecord,
   SourceArtifactRecord,
   UatEvidenceRecord
 } from "@maropost/core";
@@ -57,6 +58,7 @@ interface AppData {
   sourceMappingCounts: Record<string, number>;
   chunkCount: number;
   recentChunks: KnowledgeChunkRecord[];
+  sourceCoverage: SourceCoverageRecord[];
   stackedApps: typeof stackedApps;
   storageMode: "seed" | "postgres";
 }
@@ -74,6 +76,7 @@ const seedData: AppData = {
   sourceMappingCounts: {},
   chunkCount: 0,
   recentChunks: [],
+  sourceCoverage: [],
   stackedApps,
   storageMode: "seed"
 };
@@ -235,6 +238,26 @@ export function App() {
     [data.sourceArtifactCounts]
   );
 
+  const coverageSummary = useMemo(
+    () => ({
+      chunked: data.sourceCoverage.filter((item) => item.coverageStatus === "chunked").length,
+      pulled: data.sourceCoverage.filter((item) => item.coverageStatus === "pulled").length,
+      notPulled: data.sourceCoverage.filter((item) => item.coverageStatus === "not-pulled").length
+    }),
+    [data.sourceCoverage]
+  );
+  const coverageRows = useMemo(
+    () =>
+      [...data.sourceCoverage].sort(
+        (left, right) =>
+          left.coverageStatus.localeCompare(right.coverageStatus) ||
+          left.visibilityStatus.localeCompare(right.visibilityStatus) ||
+          left.productLabel.localeCompare(right.productLabel) ||
+          left.branchLabel.localeCompare(right.branchLabel)
+      ),
+    [data.sourceCoverage]
+  );
+
   return (
     <main className="app-shell">
       <aside className="sidebar" aria-label="Primary navigation">
@@ -331,7 +354,12 @@ export function App() {
             detail="Pulled from Galaxy"
           />
           <MetricTile icon={FileSearch} label="Chunks" value={data.chunkCount.toString()} detail="Evidence-backed retrieval units" />
-          <MetricTile icon={Activity} label="Signals" value={totals.totalSignals.toString()} detail="Knowledge quality candidates" />
+          <MetricTile
+            icon={Activity}
+            label="Coverage"
+            value={coverageSummary.chunked.toString()}
+            detail={`${coverageSummary.notPulled} branches not pulled`}
+          />
         </section>
 
         <section className="product-grid" aria-label="Products">
@@ -489,6 +517,30 @@ export function App() {
         </section>
 
         <section className="two-column">
+          <Panel title="Source Coverage Matrix" icon={Database}>
+            <div className="coverage-summary">
+              <span><strong>{coverageSummary.chunked}</strong> chunked</span>
+              <span><strong>{coverageSummary.pulled}</strong> pulled only</span>
+              <span><strong>{coverageSummary.notPulled}</strong> not pulled</span>
+            </div>
+            <div className="coverage-list">
+              {coverageRows.slice(0, 18).map((item) => (
+                <article className="coverage-row" key={`${item.productId}-${item.branchId}`}>
+                  <div>
+                    <strong>{item.productLabel}</strong>
+                    <span>{item.branchLabel} · {item.sourceFamily}</span>
+                  </div>
+                  <div className="coverage-metrics">
+                    <span className={`coverage-status ${item.coverageStatus}`}>{item.coverageStatus}</span>
+                    <span>{item.artifactCount} artifacts</span>
+                    <span>{item.chunkCount} chunks</span>
+                    <span>{item.visibilityStatus}</span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </Panel>
+
           <Panel title="Chunk + Evidence Pipeline" icon={FileSearch}>
             <div className="pipeline-header">
               <div>

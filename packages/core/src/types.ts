@@ -262,6 +262,22 @@ export interface SearchResultRecord {
   matchedTerms: string[];
 }
 
+export interface SourceCoverageRecord {
+  productId: ProductId;
+  productLabel: string;
+  shellType: MaropostProduct["shellType"];
+  visibilityStatus: MaropostProduct["visibilityStatus"];
+  branchId: BranchId;
+  branchLabel: string;
+  sourceFamily: SourceFamily;
+  artifactCount: number;
+  mappedCount: number;
+  needsReviewCount: number;
+  chunkCount: number;
+  lastFetchedAt: string | null;
+  coverageStatus: "not-pulled" | "pulled" | "chunked";
+}
+
 export interface ArtifactMappingResult {
   artifactId: string;
   productId: ProductId | null;

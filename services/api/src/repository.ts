@@ -22,6 +22,7 @@ import type {
   KnowledgeChunkRecord,
   ChunkingRun,
   SearchResultRecord,
+  SourceCoverageRecord,
   SourceArtifactRecord,
   ArtifactMappingResult,
   UatEvidenceRecord
@@ -43,6 +44,7 @@ export interface KnowledgeState {
   sourceMappingCounts: Record<string, number>;
   chunkCount: number;
   recentChunks: KnowledgeChunkRecord[];
+  sourceCoverage: SourceCoverageRecord[];
   stackedApps: typeof stackedApps;
   storageMode: "seed" | "postgres";
 }
@@ -86,6 +88,7 @@ export class KnowledgeRepository {
         sourceMappingCounts: {},
         chunkCount: 0,
         recentChunks: [],
+        sourceCoverage: [],
         stackedApps,
         storageMode: "seed"
       };
@@ -104,6 +107,7 @@ export class KnowledgeRepository {
       sourceMappingCounts: await this.getSourceMappingCounts(),
       chunkCount: await this.getChunkCount(),
       recentChunks: await this.getChunks({ limit: 8 }),
+      sourceCoverage: await this.getSourceCoverage(),
       stackedApps,
       storageMode: "postgres"
     };
@@ -412,6 +416,68 @@ export class KnowledgeRepository {
     );
 
     return Object.fromEntries(result.rows.map((row) => [row.mapping_status, Number(row.count)]));
+  }
+
+  async getSourceCoverage(): Promise<SourceCoverageRecord[]> {
+    const products = await this.getProducts();
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const artifactRows = await this.pool.query<{
+      product_id: ProductId;
+      branch_id: SourceCoverageRecord["branchId"] | null;
+      artifact_count: string;
+      mapped_count: string;
+      needs_review_count: string;
+      last_fetched_at: Date | null;
+    }>(
+      `select product_id, branch_id, count(*) as artifact_count,
+        count(*) filter (where mapping_status = 'mapped') as mapped_count,
+        count(*) filter (where mapping_status = 'needs-review') as needs_review_count,
+        max(last_fetched_at) as last_fetched_at
+       from source_artifacts
+       where product_id is not null and branch_id is not null
+       group by product_id, branch_id`
+    );
+    const chunkRows = await this.pool.query<{
+      product_id: ProductId;
+      branch_id: SourceCoverageRecord["branchId"] | null;
+      chunk_count: string;
+    }>(
+      `select product_id, branch_id, count(*) as chunk_count
+       from artifact_chunks
+       where product_id is not null and branch_id is not null
+       group by product_id, branch_id`
+    );
+
+    const artifactByKey = new Map(artifactRows.rows.map((row) => [`${row.product_id}:${row.branch_id}`, row]));
+    const chunksByKey = new Map(chunkRows.rows.map((row) => [`${row.product_id}:${row.branch_id}`, Number(row.chunk_count)]));
+
+    return products.flatMap((product) =>
+      product.branches.map((branch) => {
+        const key = `${product.id}:${branch.id}`;
+        const artifact = artifactByKey.get(key);
+        const artifactCount = Number(artifact?.artifact_count ?? 0);
+        const chunkCount = chunksByKey.get(key) ?? 0;
+        return {
+          productId: product.id,
+          productLabel: product.label,
+          shellType: product.shellType,
+          visibilityStatus: product.visibilityStatus,
+          branchId: branch.id,
+          branchLabel: branch.label,
+          sourceFamily: branch.sourceFamily,
+          artifactCount,
+          mappedCount: Number(artifact?.mapped_count ?? 0),
+          needsReviewCount: Number(artifact?.needs_review_count ?? 0),
+          chunkCount,
+          lastFetchedAt: artifact?.last_fetched_at?.toISOString() ?? null,
+          coverageStatus: chunkCount > 0 ? "chunked" : artifactCount > 0 ? "pulled" : "not-pulled"
+        };
+      })
+    );
   }
 
   async getChunkCount(): Promise<number> {
