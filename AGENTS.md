@@ -2,7 +2,7 @@
 
 ## Project
 
-Maropost Neural Network is an AI-powered Product Knowledge Operating System for Maropost products. It is not a chatbot and not only documentation search. It uses Galaxy, Vanilla API v2, and related product knowledge sources to support recursive ingestion, product hierarchy, feature/task intelligence, role awareness, source purpose, link intelligence, multimodal/NLP processing, system-managed configuration/design governance, module mapping, search, citations, gap analysis, drift detection, evidence tiers, and truth governance.
+Maropost Neural Network is an AI-powered Product Knowledge Operating System for Maropost products. It is not a chatbot and not only documentation search. It uses Galaxy, Vanilla API v2, and related product knowledge sources to support recursive ingestion, product hierarchy, feature/task intelligence, role awareness, source purpose, link intelligence, multimodal/NLP processing, system-managed configuration/design governance, UAT evidence records, module mapping, search, citations, knowledge quality signals, evidence tiers, and truth governance.
 
 ## GSD Workflow
 
@@ -27,8 +27,8 @@ Maropost Neural Network is an AI-powered Product Knowledge Operating System for 
 10. Treat multimodal/NLP intake as foundational. Text, links, screenshots/images, videos/transcripts, API examples, and conversations must preserve modality, source tier, extraction metadata, and evidence lineage.
 11. Treat system-managed configuration as foundational. Product data, source rules, connector policies, endpoint registry entries, navigation, dashboards, saved views, themes, design tokens, and UI visibility should be admin-managed, versioned, audited, previewable, and guarded by RBAC.
 12. Treat product hierarchy and module mapping as first-class data.
-13. Treat gap detection as the primary product outcome. Search, citations, source health, hierarchy, link intelligence, product observations, and truth governance should improve the ability to find, prove, prioritize, and resolve gaps.
-14. Keep browser-based UAT automation as a future companion app/integration. Maropost Neural Network should consume normalized UAT/product-observation evidence, but the core app remains the deep knowledge and gap intelligence platform.
+13. Treat UAT/product-observation evidence as core. Screenshots, videos, notes, links, files, and structured observations must become first-class evidence records in the app.
+14. Keep advanced gap analysis, conflicting-content analysis, content update workflows, and browser-based UAT automation as stacked apps/integrations. The core app remains the deep Maropost knowledge substrate.
 15. Use React + Vite + TypeScript for frontend and Node.js + TypeScript for backend unless a later decision explicitly changes this.
 16. Use Postgres, Redis, and vector retrieval with metadata filters for the MVP foundation.
 17. Keep admin governance workflows separate from user-facing search workflows.
@@ -74,8 +74,18 @@ Goal: Establish the React/Vite product shell, Galaxy root, verified product hubs
 - Keep code responsible for platform guardrails: validation, auth/RBAC, audit, migrations, evidence safety, queue behavior, and rendering primitives.
 - Configuration and design changes should support draft, preview, publish, rollback, audit history, and export/import.
 
-## Gap-First Outcome
+## Ecosystem Outcome
 
-- Gap detection is the main business outcome.
-- Prioritize stale, missing, weak, conflicting, release-misaligned, API-drifted, product-observation-mismatched, and relationship-dependent knowledge gaps.
-- Future browser/UAT automation should be an adjacent app that feeds normalized observations into this app's evidence and gap model.
+- The broader ecosystem should solve gap detection, but the core app should first build deep Maropost knowledge, evidence, relationships, and truth governance.
+- Store UAT/product-observation evidence in the core app.
+- Advanced gap detection, conflict analysis, content update workflows, and future browser/UAT automation should be adjacent stacked apps.
+
+## Stacked Apps
+
+- Gap Intelligence And Content Update App.
+- Synthetic UAT Automation App.
+- AI Support Copilot.
+- Product Launch Readiness App.
+- Product Insights And Demand App.
+- Developer Intelligence App.
+- Documentation Authoring Assistant.

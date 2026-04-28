@@ -23,7 +23,7 @@
 - [ ] **FTI-05**: Enrichment can infer feature and task candidates from headings, article text, UI labels, category paths, release changes, API endpoints, and training content.
 - [ ] **FTI-06**: Admin can inspect and correct feature, task, UI path, and known-gap mappings.
 - [ ] **FTI-07**: User-facing search and answers can resolve questions by feature and task, not only product/module/article.
-- [ ] **FTI-08**: Gap analysis can identify missing or stale documentation at the feature and task level.
+- [ ] **FTI-08**: Knowledge quality signals can identify candidate missing or stale documentation at the feature and task level for evidence review and future stacked gap intelligence.
 
 ### Role And Source Semantics
 
@@ -53,7 +53,7 @@
 - [ ] **LINK-07**: Ingestion and enrichment extract and store related article links as typed relationship records.
 - [ ] **LINK-08**: Admin or enrichment logic can create module-to-module dependency links with confidence and verification metadata.
 - [ ] **LINK-09**: System stores release note, training, and API documentation references as typed relationships to product, module, article, chunk, evidence, or truth nodes.
-- [ ] **LINK-10**: System stores cross-product dependency links as typed relationship records and exposes them to search, answers, gap analysis, and governance.
+- [ ] **LINK-10**: System stores cross-product dependency links as typed relationship records and exposes them to search, answers, governance, and future stacked gap analysis.
 - [ ] **LINK-11**: System generates or curates suggested next-step links from trusted graph relationships and evidence.
 - [ ] **LINK-12**: Admin can inspect, verify, downgrade, or remove link relationships and see last verification status.
 
@@ -87,6 +87,17 @@
 - [ ] **NLP-06**: Conversation intake preserves turns, participants/roles where available, timestamps, topic labels, user signals, and evidence lineage for support, community, or assistant contexts.
 - [ ] **NLP-07**: Chunking, embeddings, and evidence records are modality-aware and preserve whether evidence came from article text, API endpoint, image, video transcript, link scrape, conversation, release note, or UAT observation.
 - [ ] **NLP-08**: Answer generation can cite multimodal evidence and expose the source trail without treating extracted OCR, transcripts, or conversation signals as higher authority than their source tier allows.
+
+### UAT Evidence Records
+
+- [ ] **UATE-01**: System stores UAT/product-observation evidence records as first-class evidence, not just uploaded files or notes.
+- [ ] **UATE-02**: UAT evidence records include product, branch, module, feature, task, role, UI path, environment, build/version, observed behavior, expected behavior, result, capture source, tester/source identity, timestamp, and review status.
+- [ ] **UATE-03**: Admin can attach screenshots, videos, transcripts, notes, links, downloaded files, and structured observations to UAT evidence records.
+- [ ] **UATE-04**: UAT evidence maps to articles, sections, chunks, release notes, API endpoints, training assets, product ideas, community discussions, and truth records through relationship records.
+- [ ] **UATE-05**: UAT evidence stores modality, extraction metadata, OCR/transcript outputs, source tier, freshness, confidence, and citation metadata.
+- [ ] **UATE-06**: UAT evidence access is governed by RBAC, audit logs, redaction status, retention rules, and export controls.
+- [ ] **UATE-07**: UAT evidence can be marked current, stale, superseded, disputed, or reviewed so stale product observations do not override current source evidence.
+- [ ] **UATE-08**: System exposes UAT evidence in admin evidence review and user citation/evidence views when the user's role and permissions allow it.
 
 ### System Management And Design Governance
 
@@ -131,7 +142,7 @@
 - [ ] **SRCH-05**: System generates product-aware answers grounded only in retrieved cited chunks.
 - [ ] **SRCH-06**: Answers include inline citations, confidence, supporting chunks, and a full source trail.
 - [ ] **SRCH-07**: System refuses or clearly marks answers when evidence is insufficient.
-- [ ] **SRCH-08**: User feedback on answers creates intelligence signals for gap analysis.
+- [ ] **SRCH-08**: User feedback on answers creates intelligence signals for knowledge quality review and future stacked gap analysis.
 
 ### Admin Console And Source Health
 
@@ -141,23 +152,6 @@
 - [ ] **ADMIN-04**: Admin can view all connector instances with status, last sync, next sync, success rate, credentials status, schedule, and manual trigger controls.
 - [ ] **ADMIN-05**: Admin and user consoles are separated by RBAC boundaries.
 - [ ] **ADMIN-06**: Audit logs record mutations across products, connectors, artifacts, chunks, evidence, truth records, and governance actions.
-
-### Gap And Drift Analysis
-
-- [ ] **GAP-01**: System extracts release change events and maps them to products and modules.
-- [ ] **GAP-02**: System extracts KB claims from help articles and comparable high-authority content.
-- [ ] **GAP-03**: System detects stale content when release changes contradict existing KB claims.
-- [ ] **GAP-04**: System detects missing content when release changes have no matching KB coverage.
-- [ ] **GAP-05**: System creates gap insights from search.no_result, answer.low_confidence, and answer.negative_feedback signals.
-- [ ] **GAP-06**: System runs drift detection for stale artifacts, stale chunks, freshness changes, and module policy mismatch.
-- [ ] **GAP-07**: Admin can review gap insights by product, module, gap type, priority, evidence, and suggested action.
-- [ ] **GAP-08**: Gap detection is the primary product outcome and has a dedicated workbench, dashboard, prioritization model, and review lifecycle.
-- [ ] **GAP-09**: System classifies gap types including missing coverage, stale documentation, conflicting evidence, weak evidence, undocumented feature/task, API drift, release-note mismatch, broken relationship, UAT mismatch, and source-health gap.
-- [ ] **GAP-10**: Gap scoring considers product, module, feature/task importance, user role impact, source authority, evidence strength, freshness, confidence, customer/support signal volume, and release proximity.
-- [ ] **GAP-11**: Gap insights link to supporting evidence, contradicted claims, affected articles/sections/chunks, related release notes, related API endpoints, UAT observations, suggested remediation, owner, status, and SLA.
-- [ ] **GAP-12**: Gap detection consumes signals from release notes, help articles, API docs, training content, UAT automation, link verification, source health, search no-results, answer feedback, community discussions, and product ideas.
-- [ ] **GAP-13**: Gap dashboard exposes gap count, age, severity, product/module distribution, source family, trend, release alignment, stale-doc rate, review backlog, and resolution throughput.
-- [ ] **GAP-14**: Admin can assign, merge, dismiss, resolve, reopen, annotate, and audit gaps, with resolved gaps linking to truth records or documentation remediation outcomes.
 
 ### Truth Governance And Observability
 
@@ -178,6 +172,25 @@
 - **AUTO-01**: System can recommend documentation updates from detected gaps.
 - **AUTO-02**: System can draft documentation changes for human approval.
 - **AUTO-03**: System can sync approved changes back to an authoring workflow.
+
+### Stacked Gap Intelligence And Content Update App
+
+- **GAP-01**: Stacked app can extract release change events and map them to products and modules.
+- **GAP-02**: Stacked app can extract KB claims from help articles and comparable high-authority content.
+- **GAP-03**: Stacked app can detect stale content when release changes contradict existing KB claims.
+- **GAP-04**: Stacked app can detect missing content when release changes have no matching KB coverage.
+- **GAP-05**: Stacked app can create gap insights from search.no_result, answer.low_confidence, and answer.negative_feedback signals.
+- **GAP-06**: Stacked app can run drift detection for stale artifacts, stale chunks, freshness changes, and module policy mismatch.
+- **GAP-07**: Stacked app can support gap review by product, module, gap type, priority, evidence, and suggested action.
+- **GAP-08**: Stacked app has a dedicated workbench, dashboard, prioritization model, and review lifecycle for gaps.
+- **GAP-09**: Stacked app classifies gap types including missing coverage, stale documentation, conflicting evidence, weak evidence, undocumented feature/task, API drift, release-note mismatch, broken relationship, UAT mismatch, and source-health gap.
+- **GAP-10**: Stacked app scores gaps using product, module, feature/task importance, user role impact, source authority, evidence strength, freshness, confidence, customer/support signal volume, and release proximity.
+- **GAP-11**: Stacked app links gap insights to supporting evidence, contradicted claims, affected articles/sections/chunks, related release notes, related API endpoints, UAT observations, suggested remediation, owner, status, and SLA.
+- **GAP-12**: Stacked app consumes signals from release notes, help articles, API docs, training content, UAT/product observations, link verification, source health, search no-results, answer feedback, community discussions, and product ideas.
+- **GAP-13**: Stacked app exposes gap count, age, severity, product/module distribution, source family, trend, release alignment, stale-doc rate, review backlog, and resolution throughput.
+- **GAP-14**: Stacked app supports assigning, merging, dismissing, resolving, reopening, annotating, and auditing gaps, with resolved gaps linking to truth records or documentation remediation outcomes.
+- **CUPD-01**: Stacked content update app can generate suggested documentation updates from approved gaps and evidence records.
+- **CUPD-02**: Stacked content update app can route suggested updates through review, approval, and publishing workflows.
 
 ### Advanced Intelligence
 
@@ -203,6 +216,16 @@
 - **UAT-08**: Future UAT automation enforces sandbox-first execution, rate limits, destructive-action blocking, production approval gates, data redaction, and retention rules.
 - **UAT-09**: Future UAT observations integrate into Maropost Neural Network as product-observation evidence for gap, drift, and truth-conflict detection.
 - **UAT-10**: Future UAT evidence access is controlled by RBAC and audit logs, with export/redaction rules for screenshots, downloads, credentials, and environment-specific data.
+
+## Stacked Application Ecosystem
+
+1. Gap Intelligence And Content Update App: advanced gap detection, conflict analysis, gap scoring, remediation suggestions, and documentation update workflows.
+2. Synthetic UAT Automation App: controlled browser journeys that feed normalized UAT/product-observation evidence into Maropost Neural Network.
+3. AI Support Copilot: governed assistant experience powered by cited chunks, evidence, truth records, and role-aware answers.
+4. Product Launch Readiness App: release readiness scoring from documentation coverage, release notes, UAT evidence, unresolved gaps, and source health.
+5. Product Insights And Demand App: product manager surface for community pain, product ideas, search demand, weak coverage, and feature/module trends.
+6. Developer Intelligence App: API behavior search, endpoint drift, integration examples, and developer-focused evidence views.
+7. Documentation Authoring Assistant: writer-facing drafting, rewrite, stale-content cleanup, and citation-backed update suggestions.
 
 ## Out of Scope
 
@@ -279,6 +302,14 @@
 | NLP-06 | Phase 2 | Pending |
 | NLP-07 | Phase 2 | Pending |
 | NLP-08 | Phase 3 | Pending |
+| UATE-01 | Phase 2 | Pending |
+| UATE-02 | Phase 2 | Pending |
+| UATE-03 | Phase 2 | Pending |
+| UATE-04 | Phase 2 | Pending |
+| UATE-05 | Phase 2 | Pending |
+| UATE-06 | Phase 6 | Pending |
+| UATE-07 | Phase 6 | Pending |
+| UATE-08 | Phase 3 | Pending |
 | SYS-01 | Phase 1 | Pending |
 | SYS-02 | Phase 4 | Pending |
 | SYS-03 | Phase 4 | Pending |
@@ -318,20 +349,6 @@
 | ADMIN-04 | Phase 4 | Pending |
 | ADMIN-05 | Phase 4 | Pending |
 | ADMIN-06 | Phase 6 | Pending |
-| GAP-01 | Phase 5 | Pending |
-| GAP-02 | Phase 5 | Pending |
-| GAP-03 | Phase 5 | Pending |
-| GAP-04 | Phase 5 | Pending |
-| GAP-05 | Phase 5 | Pending |
-| GAP-06 | Phase 5 | Pending |
-| GAP-07 | Phase 5 | Pending |
-| GAP-08 | Phase 5 | Pending |
-| GAP-09 | Phase 5 | Pending |
-| GAP-10 | Phase 5 | Pending |
-| GAP-11 | Phase 5 | Pending |
-| GAP-12 | Phase 5 | Pending |
-| GAP-13 | Phase 5 | Pending |
-| GAP-14 | Phase 5 | Pending |
 | TRUTH-01 | Phase 6 | Pending |
 | TRUTH-02 | Phase 6 | Pending |
 | TRUTH-03 | Phase 6 | Pending |
@@ -343,10 +360,10 @@
 | OBS-04 | Phase 6 | Pending |
 
 **Coverage:**
-- v1 requirements: 124 total
-- Mapped to phases: 124
+- v1 requirements: 118 total
+- Mapped to phases: 118
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-04-28*
-*Last updated: 2026-04-28 after gap-first and future UAT integration refinement*
+*Last updated: 2026-04-28 after UAT evidence and stacked apps refinement*

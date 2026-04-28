@@ -9,9 +9,9 @@ Maropost Neural Network should be built as a Product Knowledge Operating System 
 | Component | Responsibility | Talks To |
 |-----------|----------------|----------|
 | Product taxonomy | Stores products, modules, hierarchy, aliases, and source mapping rules | Admin console, ingestion, search |
-| Feature and task intelligence | Stores features, user tasks, UI paths, permissions, common errors, article sections, and known gaps | Search, answers, gap analysis, admin console |
+| Feature and task intelligence | Stores features, user tasks, UI paths, permissions, common errors, article sections, and known gaps | Search, answers, knowledge quality signals, admin console |
 | Role and source semantics | Stores role profiles, source purposes, and retrieval preferences for different user needs | Intent router, retrieval, answer layer |
-| Link intelligence | Stores hub links, canonical URLs, related article links, module dependencies, cross-product dependencies, release note links, training links, API documentation links, and next-step links as graph relationships | Search, answers, gap analysis, governance |
+| Link intelligence | Stores hub links, canonical URLs, related article links, module dependencies, cross-product dependencies, release note links, training links, API documentation links, and next-step links as graph relationships | Search, answers, governance, future stacked gap apps |
 | Vanilla API source contract | Stores API base URL, endpoint registry, endpoint groups, Bearer auth metadata, permission notes, last verification, and mapping targets | Source registry, connectors, admin console, developer retrieval |
 | System management and design governance | Stores admin-managed product/source/configuration, navigation, dashboard, theme, design-token, preview, versioning, and export/import settings | Admin console, application shell, audit, RBAC |
 | Multimodal intake | Normalizes text, links, images/screenshots, videos/transcripts, conversations, and API examples into artifacts with modality metadata | Processing pipeline, evidence store, intent router |
@@ -22,8 +22,8 @@ Maropost Neural Network should be built as a Product Knowledge Operating System 
 | Search/retrieval API | Runs keyword, filtered, and semantic retrieval over chunks | User console, AI answer layer |
 | Citation answer layer | Produces grounded answers using retrieved chunks only | Search API, user console |
 | Source health service | Computes coverage, freshness, failures, duplicate content, and unmapped content | Admin console |
-| Gap and drift service | Finds missing, stale, conflicting, weakly sourced, or policy-drifted knowledge | Admin console, intelligence layer |
-| Truth governance | Encodes evidence tiers, source priority, module policies, conflict handling, human approvals, and resolved truth records | Search, answer layer, gap analysis |
+| Knowledge quality signal service | Finds candidate missing, stale, conflicting, weakly sourced, or policy-drifted knowledge for evidence review and future stacked gap apps | Admin console, intelligence layer |
+| Truth governance | Encodes evidence tiers, source priority, module policies, conflict handling, human approvals, and resolved truth records | Search, answer layer, future stacked gap apps |
 | Observability | Tracks freshness SLAs, pipeline SLAs, queues, retries, dead letters, circuit breakers, logs, alerts, and audit events | Admin console, operations |
 | Admin console | Manages sources, mappings, crawl runs, health, and governance | Platform APIs |
 | User console | Provides product/module browsing, search, and cited answers | Search and answer APIs |
@@ -49,7 +49,7 @@ Maropost Neural Network should be built as a Product Knowledge Operating System 
 2. Recursive Hierarchy And Ingestion.
 3. Search And Explorer.
 4. Full Connector Suite And Admin Console.
-5. Gap Analyzer And Drift Detection.
+5. Knowledge Quality Signals And Ecosystem Readiness.
 6. Truth Governance And Observability.
 
 ## Boundary Notes

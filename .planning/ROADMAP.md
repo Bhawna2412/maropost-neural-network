@@ -1,20 +1,20 @@
 # Roadmap: Maropost Neural Network
 
 **Created:** 2026-04-28
-**Updated:** 2026-04-28 after gap-first and future UAT integration refinement
+**Updated:** 2026-04-28 after UAT evidence and stacked apps refinement
 **Granularity:** Coarse
-**Requirements covered:** 124/124
+**Requirements covered:** 118/118
 
 ## Phase Overview
 
 | Phase | Name | Goal | Requirements | UI hint |
 |-------|------|------|--------------|---------|
 | 1 | Product Shell | Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, Vanilla API v2 registry seed, managed configuration foundation, product overview pages, and base link graph schema. | SHELL-01..SHELL-06, FTI-01..FTI-04, ROLE-01, SRCSEM-01..SRCSEM-02, LINK-01..LINK-05, GAL-01..GAL-04, API-01..API-02, SYS-01, SYS-06 | yes |
-| 2 | Recursive Hierarchy And Ingestion | Build connector configuration, event-driven ingestion, Galaxy branch hub discovery, Vanilla API hierarchy/content/media ingestion, immutable raw payloads, artifact normalization, multimodal section/chunk pipeline, feature/task inference, embeddings, module mapping, and link extraction. | FTI-05, LINK-06..LINK-09, GAL-05..GAL-06, API-03..API-06, API-08, NLP-03..NLP-07, ING-01..ING-07, PIPE-01..PIPE-08 | yes |
-| 3 | Search And Explorer | Enable hierarchy exploration, feature/task search, multimodal intent routing, role-aware retrieval, link-aware navigation, citation-backed results, product-aware answer generation, and answer feedback. | FTI-07, ROLE-02..ROLE-04, LINK-11, NLP-01..NLP-02, NLP-08, SRCH-01..SRCH-06 | yes |
+| 2 | Recursive Hierarchy And Ingestion | Build connector configuration, event-driven ingestion, Galaxy branch hub discovery, Vanilla API hierarchy/content/media ingestion, immutable raw payloads, artifact normalization, UAT evidence records, multimodal section/chunk pipeline, feature/task inference, embeddings, module mapping, and link extraction. | FTI-05, LINK-06..LINK-09, GAL-05..GAL-06, API-03..API-06, API-08, NLP-03..NLP-07, UATE-01..UATE-05, ING-01..ING-07, PIPE-01..PIPE-08 | yes |
+| 3 | Search And Explorer | Enable hierarchy exploration, feature/task search, multimodal intent routing, role-aware retrieval, UAT evidence views, link-aware navigation, citation-backed results, product-aware answer generation, and answer feedback. | FTI-07, ROLE-02..ROLE-04, LINK-11, NLP-01..NLP-02, NLP-08, UATE-08, SRCH-01..SRCH-06 | yes |
 | 4 | Full Connector Suite And Admin Console | Expand to all branch types and provide admin workflows for connectors, managed data/configuration, design governance, ingestion runs, API/governance signal intake, feature/task correction, link verification, source health, RBAC separation, and retries. | FTI-06, ROLE-06, LINK-12, API-07, SYS-02..SYS-05, SYS-08..SYS-09, ADMIN-01..ADMIN-05 | yes |
-| 5 | Gap Analyzer And Drift Detection | Make gap detection the primary outcome by detecting, scoring, prioritizing, reviewing, and resolving stale, missing, weak, inaccurate, product-observation-mismatched, feature/task-level, API-drifted, or relationship-dependent knowledge gaps. | FTI-08, ROLE-05, LINK-10, SRCH-08, GAP-01..GAP-14 | yes |
-| 6 | Truth Governance And Observability | Implement confidence logic, evidence ranking, module policies, conflict resolution, resolved truth records, configuration versioning/export, audit logs, SLAs, structured logging, and alerting. | CONF-01..CONF-06, SRCH-07, SYS-07, SYS-10, ADMIN-06, TRUTH-01..TRUTH-05, OBS-01..OBS-04 | yes |
+| 5 | Knowledge Quality Signals And Ecosystem Readiness | Produce knowledge quality signals, candidate stale/missing coverage indicators, feedback signals, and integration-ready outputs for future stacked gap intelligence and content update apps. | FTI-08, ROLE-05, LINK-10, SRCH-08 | yes |
+| 6 | Truth Governance And Observability | Implement confidence logic, evidence ranking, module policies, conflict resolution, resolved truth records, UAT evidence controls, configuration versioning/export, audit logs, SLAs, structured logging, and alerting. | CONF-01..CONF-06, SRCH-07, UATE-06..UATE-07, SYS-07, SYS-10, ADMIN-06, TRUTH-01..TRUTH-05, OBS-01..OBS-04 | yes |
 
 ## Phase Details
 
@@ -43,9 +43,9 @@
 
 ### Phase 2: Recursive Hierarchy And Ingestion
 
-**Goal:** Build connector configuration, event-driven ingestion, Galaxy branch hub discovery, Vanilla API hierarchy/content/media ingestion, immutable raw payloads, artifact normalization, multimodal section/chunk pipeline, feature/task inference, embeddings, module mapping, and link extraction.
+**Goal:** Build connector configuration, event-driven ingestion, Galaxy branch hub discovery, Vanilla API hierarchy/content/media ingestion, immutable raw payloads, artifact normalization, UAT evidence records, multimodal section/chunk pipeline, feature/task inference, embeddings, module mapping, and link extraction.
 
-**Requirements:** FTI-05, LINK-06, LINK-07, LINK-08, LINK-09, GAL-05, GAL-06, API-03, API-04, API-05, API-06, API-08, NLP-03, NLP-04, NLP-05, NLP-06, NLP-07, ING-01, ING-02, ING-03, ING-04, ING-05, ING-06, ING-07, PIPE-01, PIPE-02, PIPE-03, PIPE-04, PIPE-05, PIPE-06, PIPE-07, PIPE-08
+**Requirements:** FTI-05, LINK-06, LINK-07, LINK-08, LINK-09, GAL-05, GAL-06, API-03, API-04, API-05, API-06, API-08, NLP-03, NLP-04, NLP-05, NLP-06, NLP-07, UATE-01, UATE-02, UATE-03, UATE-04, UATE-05, ING-01, ING-02, ING-03, ING-04, ING-05, ING-06, ING-07, PIPE-01, PIPE-02, PIPE-03, PIPE-04, PIPE-05, PIPE-06, PIPE-07, PIPE-08
 
 **Success Criteria:**
 1. Admin can configure connector instances by product and branch.
@@ -59,14 +59,15 @@
 9. Product hub widgets and Galaxy navigation payload are parsed to discover branch hub, support/status, featured article, discussion, idea, resource, training, API, and release-note links.
 10. Vanilla API v2 connectors ingest categories, knowledge-base navigation, articles, revisions, related articles, discussions, comments, ideas, media, scrape outputs, and API endpoint documentation where available.
 11. Link, image/screenshot, video/transcript, and conversation inputs normalize into modality-aware artifacts, chunks, evidence records, and graph relationships.
+12. UAT/product-observation evidence records store structured behavior proof with product, module, feature, task, role, UI path, environment, build/version, modality, extraction, freshness, confidence, and citation metadata.
 
 **Dependencies:** Phase 1.
 
 ### Phase 3: Search And Explorer
 
-**Goal:** Enable hierarchy exploration, feature/task search, multimodal intent routing, role-aware retrieval, link-aware navigation, citation-backed results, product-aware answer generation, and answer feedback.
+**Goal:** Enable hierarchy exploration, feature/task search, multimodal intent routing, role-aware retrieval, UAT evidence views, link-aware navigation, citation-backed results, product-aware answer generation, and answer feedback.
 
-**Requirements:** FTI-07, ROLE-02, ROLE-03, ROLE-04, LINK-11, NLP-01, NLP-02, NLP-08, SRCH-01, SRCH-02, SRCH-03, SRCH-04, SRCH-05, SRCH-06
+**Requirements:** FTI-07, ROLE-02, ROLE-03, ROLE-04, LINK-11, NLP-01, NLP-02, NLP-08, UATE-08, SRCH-01, SRCH-02, SRCH-03, SRCH-04, SRCH-05, SRCH-06
 
 **Success Criteria:**
 1. User can search indexed chunks with product, branch, module, evidence tier, and freshness filters.
@@ -79,6 +80,7 @@
 8. Developer questions prioritize API docs; merchant/store staff questions prioritize steps, UI paths, permissions, expected results, and common errors.
 9. User requests can include text, links, screenshots/images, videos, and conversation context.
 10. Multimodal evidence citations preserve source trail, modality, evidence tier, and uncertainty.
+11. Admin and permitted user evidence views can expose UAT/product-observation evidence alongside help, release, API, training, community, and idea evidence.
 
 **Dependencies:** Phase 2.
 
@@ -103,32 +105,26 @@
 
 **Dependencies:** Phase 2; can run partly in parallel with Phase 3 after ingestion primitives exist.
 
-### Phase 5: Gap Analyzer And Drift Detection
+### Phase 5: Knowledge Quality Signals And Ecosystem Readiness
 
-**Goal:** Make gap detection the primary outcome by detecting, scoring, prioritizing, reviewing, and resolving stale, missing, weak, inaccurate, product-observation-mismatched, feature/task-level, API-drifted, or relationship-dependent knowledge gaps.
+**Goal:** Produce knowledge quality signals, candidate stale/missing coverage indicators, feedback signals, and integration-ready outputs for future stacked gap intelligence and content update apps.
 
-**Requirements:** FTI-08, ROLE-05, LINK-10, SRCH-08, GAP-01, GAP-02, GAP-03, GAP-04, GAP-05, GAP-06, GAP-07, GAP-08, GAP-09, GAP-10, GAP-11, GAP-12, GAP-13, GAP-14
+**Requirements:** FTI-08, ROLE-05, LINK-10, SRCH-08
 
 **Success Criteria:**
-1. Release notes produce structured change events mapped to product and module.
-2. Help/API/training content produces KB claims that can be compared against change events.
-3. Gap analyzer creates stale, missing, weak coverage, undocumented topic, product-observation mismatch, API drift, release-note mismatch, relationship drift, and inaccurate content insights.
-4. Search no-result, low-confidence answer, and negative feedback events feed gap detection.
-5. Drift detector flags stale artifacts, stale chunks, evidence freshness changes, and module policy mismatches.
-6. Cross-product dependency links are available to gap detection and answer reasoning.
-7. Technical writer workflows can identify stale articles, missing coverage, source conflicts, and feature/task documentation gaps.
-8. Admin can review, assign, dismiss, or link gap insights to existing content.
-9. Gap workbench is a primary admin surface with severity, owner, status, SLA, affected product/module/feature/task, evidence trail, and suggested remediation.
-10. Product observations and future UAT automation outputs can be compared against docs, release notes, API docs, training, and extracted claims to generate gap and truth-conflict candidates.
-11. Gap dashboard exposes trend, age, severity, stale-doc rate, source-family distribution, release alignment, backlog, and resolution throughput.
+1. System emits search no-result, low-confidence answer, negative feedback, stale evidence, weak mapping, and unmapped content signals with product/module/feature/task context.
+2. Technical writer workflows can inspect stale-coverage and missing-coverage candidates without requiring a full advanced gap workbench in the core app.
+3. Cross-product dependency links and relationship confidence are available as structured inputs for future gap intelligence.
+4. Evidence, claims, release events, UAT observations, and source health records are shaped so a stacked gap app can consume them without re-ingesting core knowledge.
+5. The core app remains the enhanced, layered Maropost knowledge substrate while advanced gap scoring, content conflict analysis, and update workflows are deferred to stacked applications.
 
 **Dependencies:** Phases 2-4.
 
 ### Phase 6: Truth Governance And Observability
 
-**Goal:** Implement confidence logic, evidence ranking, module policies, conflict resolution, resolved truth records, configuration versioning/export, audit logs, SLAs, structured logging, and alerting.
+**Goal:** Implement confidence logic, evidence ranking, module policies, conflict resolution, resolved truth records, UAT evidence controls, configuration versioning/export, audit logs, SLAs, structured logging, and alerting.
 
-**Requirements:** CONF-01, CONF-02, CONF-03, CONF-04, CONF-05, CONF-06, SRCH-07, SYS-07, SYS-10, ADMIN-06, TRUTH-01, TRUTH-02, TRUTH-03, TRUTH-04, TRUTH-05, OBS-01, OBS-02, OBS-03, OBS-04
+**Requirements:** CONF-01, CONF-02, CONF-03, CONF-04, CONF-05, CONF-06, SRCH-07, UATE-06, UATE-07, SYS-07, SYS-10, ADMIN-06, TRUTH-01, TRUTH-02, TRUTH-03, TRUTH-04, TRUTH-05, OBS-01, OBS-02, OBS-03, OBS-04
 
 **Success Criteria:**
 1. Evidence ranking combines source authority, source purpose, freshness, module/feature/task match, semantic similarity, role fit, and conflict status.
@@ -139,12 +135,13 @@
 6. Answers refuse or mark unsupported claims when evidence is insufficient.
 7. Observability tracks freshness SLAs, pipeline SLAs, queue depth, errors, retries, dead letters, circuit breakers, structured logs, and alert escalation.
 8. Configuration and design changes are versioned, audited, diffable, reversible, and exportable/importable for environment promotion.
+9. UAT evidence permissions, redaction, retention, export controls, freshness states, and review states are governed.
 
 **Dependencies:** Phases 1-5.
 
 ## Coverage Validation
 
-All 124 v1 requirements are mapped to exactly one phase.
+All 118 v1 requirements are mapped to exactly one phase.
 
 ---
 *Roadmap created: 2026-04-28*

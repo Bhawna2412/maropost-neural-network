@@ -22,10 +22,11 @@ Build a TypeScript-first product intelligence operating system with React + Vite
 - API-backed ingestion priority for Categories, Knowledge Bases, Knowledge Base Navigation, Articles, Article Revisions, Related Articles, Discussions, Comments, Media, Media Scrape, Search, Tags, Audit Logs, Webhooks, Job Queue health, and governance/ops endpoints where authorized.
 - Multimodal/NLP intake for text, links, screenshots/images, videos/transcripts, API endpoint examples, and conversation context.
 - Modality-aware artifacts, chunks, embeddings, evidence records, citations, and confidence handling.
+- Core UAT/product-observation evidence records for screenshots, videos, notes, links, files, structured observations, environment/build metadata, UI paths, review states, freshness, confidence, and citations.
 - System-managed configuration for product data, source rules, connector policies, endpoint registry entries, navigation, dashboard panels, saved views, role visibility, themes, design tokens, status colors, density, chart palettes, icons, and product/branch visual identity.
 - Versioned, audited, previewable, reversible, RBAC-controlled configuration with draft/publish and export/import support.
-- Gap detection as the primary product outcome: find, prove, prioritize, and resolve stale, missing, weak, conflicting, release-misaligned, API-drifted, product-observation-mismatched, and relationship-dependent knowledge gaps.
-- Future synthetic UAT/browser automation as a companion app that can feed normalized product-observation evidence into the knowledge graph, evidence model, gap analyzer, and truth governance.
+- Stacked application ecosystem direction: advanced gap intelligence, content update workflows, synthetic UAT automation, support copilot, launch readiness, product insights, developer intelligence, and documentation authoring can be built on top of the core knowledge substrate.
+- Future synthetic UAT/browser automation as a companion app that can feed normalized product-observation evidence into the knowledge graph, evidence model, and truth governance.
 - Source registry covering Galaxy Help Articles, Release Notes, API Documentation, Resources & Blogs, Community Discussions, Product Ideas, Training Videos, UAT observations/screenshots, and future internal structured notes.
 - Event-driven recursive ingestion with immutable raw payloads, crawl-run observability, retries, dead letters, and circuit breakers.
 - Artifact versioning, enrichment, branch-specific chunking, embeddings, evidence tiers, source metadata, and citations.
@@ -35,7 +36,7 @@ Build a TypeScript-first product intelligence operating system with React + Vite
 
 ## Watch Out For
 
-The main risk is building a convincing AI search demo before the feature/task, role/source, API contract, multimodal evidence, managed configuration, gap model, and relationship layers are reliable. The roadmap should force ontology, feature/task records, source purpose, role-aware retrieval, confidence logic, link relationships, endpoint registry, configuration versioning, connector boundaries, ingestion state, artifact/chunk lineage, modality metadata, citation metadata, evidence tiers, and source health to exist before answer generation, gap analysis, and truth resolution are treated as complete.
+The main risk is building a convincing AI search demo before the feature/task, role/source, API contract, UAT evidence, multimodal evidence, managed configuration, and relationship layers are reliable. The roadmap should force ontology, feature/task records, source purpose, role-aware retrieval, confidence logic, link relationships, endpoint registry, configuration versioning, connector boundaries, ingestion state, artifact/chunk lineage, modality metadata, citation metadata, evidence tiers, and source health to exist before answer generation, stacked gap analysis, and truth resolution are treated as complete.
 
 ## Roadmap Implications
 
@@ -43,7 +44,7 @@ The main risk is building a convincing AI search demo before the feature/task, r
 2. Build Recursive Hierarchy And Ingestion: Galaxy navigation/widget discovery, API hierarchy/content/media ingestion, connectors, raw payloads, artifacts, sections, modality-aware chunks, embeddings, module/feature/task mapping, link extraction, retries, and DLQs.
 3. Add Search And Explorer: faceted feature/task search, multimodal intent routing, role-aware retrieval, link-aware explorer, citations, product-aware answer generation, suggested next steps, and feedback.
 4. Build Full Connector Suite And Admin Console: all source branch types, API/governance signal intake, source health, feature/task correction, link verification, managed data/configuration, design governance, ingestion monitoring, RBAC.
-5. Add Gap Analyzer And Drift Detection as the primary outcome: release notes, KB claims, feature/task gaps, cross-product dependencies, feedback, no-result searches, product observations, API drift, release alignment, and freshness/link drift.
+5. Add Knowledge Quality Signals And Ecosystem Readiness: release notes, KB claims, feature/task stale/missing candidates, cross-product dependencies, feedback, no-result searches, product observations, API drift, release alignment, and freshness/link drift shaped for stacked apps.
 6. Finish Truth Governance And Observability: confidence logic, evidence ranking, module policies, conflicts, resolved truth records, configuration export/import, SLAs, structured logs, alerting, and audit trails.
 
 ---

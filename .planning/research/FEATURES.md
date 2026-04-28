@@ -55,6 +55,14 @@
 - Conversation-turn preservation for community/support/assistant contexts.
 - Modality-aware chunks, embeddings, citations, evidence tiers, and confidence handling.
 
+### UAT Evidence Records
+
+- First-class UAT/product-observation evidence records in the core app.
+- Structured fields for product, branch, module, feature, task, role, UI path, environment, build/version, observed behavior, expected behavior, result, timestamp, source identity, and review status.
+- Attachments for screenshots, videos, transcripts, notes, links, downloaded files, and structured observations.
+- Relationships to articles, sections, chunks, release notes, API endpoints, training assets, product ideas, community discussions, and truth records.
+- Freshness, confidence, source tier, redaction, retention, RBAC, and export controls.
+
 ### System Management And Design Governance
 
 - Admin-managed records for products, branches, modules, features, tasks, roles, source families, evidence tiers, relationship types, and confidence rules.
@@ -82,12 +90,11 @@
 - Source coverage, freshness, crawl failures, duplicate detection, and unmapped content.
 - Admin visibility into ingestion health by product and source family.
 
-### Gap Detection
+### Knowledge Quality And Stacked Gap Readiness
 
-- Primary product outcome: identify, prove, prioritize, and resolve gaps in Maropost product knowledge.
-- Gap types include missing coverage, stale documentation, conflicting evidence, weak evidence, undocumented feature/task, API drift, release-note mismatch, broken relationship, product-observation mismatch, and source-health gap.
-- Gap scoring uses product/module/feature importance, user-role impact, source authority, evidence strength, freshness, support/community signal volume, and release proximity.
-- Gap workbench supports owner, status, SLA, severity, evidence trail, affected content, suggested remediation, and audit history.
+- Core app should emit knowledge quality signals and evidence structures that a future stacked gap app can consume.
+- Candidate signal types include missing coverage, stale evidence, weak evidence, unmapped content, source health issues, broken relationships, API drift hints, release-note mismatch hints, and product-observation mismatch hints.
+- Advanced gap scoring, conflict analysis, remediation suggestions, and content update workflows should live in a stacked Gap Intelligence And Content Update app.
 - Future browser/UAT automation should integrate as an adjacent evidence source, not replace the core knowledge platform.
 
 ### Truth Governance
@@ -104,8 +111,8 @@
 
 ## Differentiators
 
-- Documentation gap analysis that identifies missing modules, weak coverage, outdated pages, and conflicting source claims.
-- Gap-first operating model where search, citations, source health, product observations, link intelligence, and truth governance all feed gap detection.
+- Ecosystem-ready knowledge quality signals that future stacked gap intelligence can use to identify missing modules, weak coverage, outdated pages, and conflicting source claims.
+- Ecosystem-ready model where search, citations, source health, product observations, link intelligence, and truth governance feed future stacked gap intelligence.
 - Feature/task-aware answers instead of article-name matching.
 - Role-aware answers that adapt to developer, store staff, admin, support, writer, product, and customer-success needs.
 - Product hierarchy-aware intelligence instead of a flat document search index.
@@ -132,8 +139,9 @@
 4. Link graph schema must exist before ingestion starts emitting canonical, related, module, and cross-product relationships.
 5. API source contract and endpoint registry must exist before API-backed ingestion can be governed.
 6. Multimodal artifact metadata must exist before OCR, transcript, link scrape, or conversation evidence is indexed.
-7. Managed configuration schema must exist before admin screens start editing products, source rules, connector behavior, navigation, dashboards, or design settings.
-8. Source registry and branch hub discovery must exist before recursive ingestion can be governed.
-9. Ingestion and chunking must exist before search and citations.
-10. Source health, link verification, and evidence lineage must exist before gap analysis is trustworthy.
-11. Admin/user console separation should be present before workflows become complex.
+7. UAT evidence schema must exist before UAT screenshots, notes, videos, or future automation outputs become trusted evidence.
+8. Managed configuration schema must exist before admin screens start editing products, source rules, connector behavior, navigation, dashboards, or design settings.
+9. Source registry and branch hub discovery must exist before recursive ingestion can be governed.
+10. Ingestion and chunking must exist before search and citations.
+11. Source health, link verification, and evidence lineage must exist before stacked gap analysis is trustworthy.
+12. Admin/user console separation should be present before workflows become complex.

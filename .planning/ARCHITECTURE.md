@@ -7,7 +7,7 @@
 
 Maropost Neural Network is a Product Knowledge Operating System. It should not be planned as a chatbot with documents attached, and it is not only documentation search. The system is a governed, role-aware, feature-aware, task-aware knowledge pipeline and link-aware knowledge graph that converts fragmented product documentation into evidence-backed, product-aware truth records.
 
-The core app must become the enhanced, layered, deep Maropost knowledge substrate. Adjacent products, including future UAT/browser automation, should stack on top through integrations after this knowledge core is reliable.
+The core app must become the enhanced, layered, deep Maropost knowledge substrate. UAT/product-observation evidence belongs inside this core so the knowledge graph is comprehensive. Adjacent products, including advanced gap intelligence, content update workflows, and future UAT/browser automation, should stack on top through integrations after this knowledge core is reliable.
 
 ## Ontology Spine
 
@@ -268,6 +268,20 @@ Processing principles:
 6. Every artifact, chunk, embedding, and evidence record stores modality metadata.
 7. Multimodal evidence does not outrank its source tier by default; a transcript, OCR result, or conversation quote inherits the authority and uncertainty of its source.
 
+## UAT Evidence Records
+
+UAT/product-observation evidence is core to Maropost Neural Network. The app does not need to run browser automation in the MVP, but it must store and reason over the evidence produced by manual UAT, screenshots, videos, notes, files, links, or future automation apps.
+
+A UAT evidence record should include:
+
+- Product, branch, module, feature, task, role, and UI path.
+- Environment, build/version, observed behavior, expected behavior, result, timestamp, source/tester identity, and review status.
+- Screenshot/video/transcript/note/link/file references.
+- OCR/transcript/extraction metadata, modality, source tier, freshness, confidence, citation metadata, and redaction status.
+- Relationships to articles, sections, chunks, release notes, API endpoints, training assets, product ideas, community discussions, truth records, and future gap records.
+
+UAT evidence can be current, stale, superseded, disputed, or reviewed. This prevents old product observations from silently overriding newer documentation, release notes, or verified truth records.
+
 ## Architecture Diagram Alignment
 
 The shared loose architecture diagram fits the product model and should guide implementation shape. It reinforces these boundaries:
@@ -313,9 +327,10 @@ Governance rules:
 | System Management | Stores admin-managed data configuration, ingestion configuration, governance policy settings, navigation, dashboard, and design-token configuration with validation and audit history. |
 | Connector | Fetches raw content per product and branch with isolated credentials and source-specific rules. |
 | Multimodal Intake | Normalizes text, URLs, images, screenshots, videos, transcripts, conversations, and API examples into source artifacts with modality metadata. |
+| UAT Evidence | Stores product observations, screenshots, videos, notes, files, review state, freshness, confidence, redaction, and relationships as first-class evidence. |
 | Processing | Converts raw payloads through fetch, normalize, enrich, chunk, embed, and module mapping stages. |
 | Storage | Preserves immutable raw payloads, canonical artifacts, versions, chunks, embeddings, modality metadata, evidence, audit events, and truth records. |
-| Intelligence | Powers multimodal intent routing, tier-aware retrieval, evidence ranking, answers, gap analysis, and drift detection. |
+| Intelligence | Powers multimodal intent routing, tier-aware retrieval, evidence ranking, answers, knowledge quality signals, and future stacked gap/drift analysis. |
 | Truth & Governance | Applies evidence tiers, source priority, module policies, conflict checks, human approval, and resolved truth records. |
 | Application | Provides RBAC-separated user and admin consoles. |
 | Observability | Tracks freshness, pipeline SLAs, failures, retries, dead letters, circuit breakers, logs, alerts, and audit trails. |
@@ -347,24 +362,24 @@ User questions flow through:
 5. Evidence ranking: combines source authority, source purpose, freshness, module/feature/task match, link confidence, semantic similarity, role fit, and conflict status.
 6. Answer generation: produces cited answers only from ranked evidence, preserves modality/source trail, and flags low-confidence claims.
 
-## Gap And Drift Signals
+## Knowledge Quality Signals For Stacked Gap Apps
 
-Gap analysis should use at least these signals:
+The core app should prepare high-quality signals that future stacked gap intelligence and content update apps can consume. These signals include:
 
-- Release note drift: new or changed behavior without matching help/API/training content.
+- Release note drift candidates: new or changed behavior without obvious help/API/training alignment.
 - Search no-result events: users asked for a topic with no useful result.
 - Low-confidence answers: retrieval found weak or insufficient evidence.
 - Negative feedback: users marked an answer inaccurate or unhelpful.
-- Source freshness drift: source updated but artifact/chunk/evidence is stale.
-- Module policy drift: existing mappings no longer satisfy current policy rules.
-- Link drift: canonical URLs, related links, module dependencies, or cross-product dependencies are stale, broken, low-confidence, or no longer supported by evidence.
-- Feature/task drift: release notes or UAT evidence show a feature or user task changed but related help articles, API docs, training, or task journeys still describe old behavior.
-- API drift: endpoint definitions, article references, or developer documentation no longer match product behavior, release notes, or current API source metadata.
-- Multimodal drift: OCR, transcripts, screenshots, or conversation-derived observations disagree with higher-authority source evidence or become stale.
+- Source freshness signals: source updated but artifact/chunk/evidence is stale.
+- Module policy signals: existing mappings no longer satisfy current policy rules.
+- Link drift candidates: canonical URLs, related links, module dependencies, or cross-product dependencies are stale, broken, low-confidence, or no longer supported by evidence.
+- Feature/task stale candidates: release notes or UAT evidence suggest a feature or user task changed.
+- API drift candidates: endpoint definitions, article references, or developer documentation may no longer match product behavior, release notes, or current API source metadata.
+- Multimodal observation mismatch candidates: OCR, transcripts, screenshots, or conversation-derived observations may disagree with higher-authority source evidence or become stale.
 
 ## Future Synthetic UAT Companion App
 
-Synthetic UAT automation is a strong future expansion, but it should be a companion app stacked with Maropost Neural Network after the deep knowledge system is established. Maropost Neural Network should remain the knowledge, evidence, gap, and truth-governance platform. A future UAT automation app can specialize in logging into controlled product environments, running browser journeys, capturing screenshots/DOM/network/download evidence, and sending normalized product observations back into this platform.
+Synthetic UAT automation is a strong future expansion, but it should be a companion app stacked with Maropost Neural Network after the deep knowledge system is established. Maropost Neural Network should remain the knowledge, evidence, and truth-governance platform. A future UAT automation app can specialize in logging into controlled product environments, running browser journeys, capturing screenshots/DOM/network/download evidence, and sending normalized product observations back into this platform.
 
 The integration contract should preserve:
 
@@ -375,6 +390,20 @@ The integration contract should preserve:
 - Gap, drift, and truth-conflict candidate links.
 
 This keeps the current app focused on enhanced, layered, deep Maropost knowledge while leaving a clean path for a later automation product to multiply evidence quality.
+
+## Stacked Application Ecosystem
+
+Maropost Neural Network is the core knowledge substrate. The ecosystem should grow through stacked applications that consume and contribute to its ontology, evidence records, citations, relationships, and truth governance.
+
+| Stacked app | Purpose | Relationship to core |
+|-------------|---------|----------------------|
+| Gap Intelligence And Content Update App | Advanced gap detection, conflict analysis, prioritization, remediation suggestions, and documentation update workflows. | Consumes claims, evidence, UAT observations, source health, release events, links, and feedback from the core app. |
+| Synthetic UAT Automation App | Controlled browser journeys, product behavior capture, screenshots, DOM/network/download observations. | Feeds normalized product-observation evidence into the core app. |
+| AI Support Copilot | Cited support answers and safe assistant workflows. | Uses governed retrieval, evidence, and truth records from the core app. |
+| Product Launch Readiness App | Release documentation coverage and readiness scoring. | Consumes release notes, coverage, UAT evidence, source health, and future gap records. |
+| Product Insights And Demand App | PM view of community pain, ideas, demand, weak coverage, and feature trends. | Consumes community, idea, search, feedback, and product hierarchy signals. |
+| Developer Intelligence App | API behavior search, endpoint drift, examples, and integration intelligence. | Consumes API docs, endpoint registry, release notes, and developer evidence. |
+| Documentation Authoring Assistant | Drafting, rewrite, cleanup, and update suggestions. | Consumes evidence, citations, truth records, and future approved gap records. |
 
 ## Application Surfaces
 
@@ -402,7 +431,7 @@ This keeps the current app focused on enhanced, layered, deep Maropost knowledge
 - Design-token management for theme, color modes, status colors, density, spacing, chart palettes, icons, and product/branch visual identity.
 - Draft, preview, publish, rollback, export, and import workflows for configuration.
 - Link relationship explorer and verification queue.
-- Gap review queue.
+- Knowledge quality review queue for stale/missing/weak/unmapped candidates.
 - Truth conflict queue.
 - Audit log viewer.
 

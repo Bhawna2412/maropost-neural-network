@@ -9,7 +9,7 @@ See: .planning/PROJECT.md (updated 2026-04-28)
 
 ## Current Status
 
-Project initialized and architecture-refined from the user brief, DOCX blueprint, referenced Vercel architecture page, Galaxy hub topology, Vanilla API v2 endpoint surface, shared system architecture image, system-managed configuration/design-governance requirement, and gap-first product outcome. Planning artifacts are ready for Phase 1 discussion and planning.
+Project initialized and architecture-refined from the user brief, DOCX blueprint, referenced Vercel architecture page, Galaxy hub topology, Vanilla API v2 endpoint surface, shared system architecture image, system-managed configuration/design-governance requirement, UAT evidence core requirement, and stacked application ecosystem direction. Planning artifacts are ready for Phase 1 discussion and planning.
 
 ## Active Phase
 
@@ -31,7 +31,7 @@ Project initialized and architecture-refined from the user brief, DOCX blueprint
 - Confidence logic is evidence composition: high when Help + Release Note + UAT agree, medium for current Help-only, low for community/idea/stale-only, conflict when release notes changed but KB is old.
 - Link intelligence is a first-class graph layer. Do not store hub links, branch links, canonical URLs, related article links, module links, cross-product dependencies, release note links, training links, API doc links, or suggested next steps only as plain URLs.
 - Link relationship records require `from_node`, `to_node`, `relationship_type`, `source`, `confidence`, `created_at`, and `last_verified_at`.
-- MVP foundation emphasizes product hierarchy engine, recursive ingestion connectors, artifact/chunk pipeline, search with citations, product-aware answer engine, admin console, source health dashboard, and stale-documentation gap analyzer.
+- MVP foundation emphasizes product hierarchy engine, recursive ingestion connectors, artifact/chunk pipeline, UAT evidence records, search with citations, product-aware answer engine, admin console, source health dashboard, and knowledge quality signals for stacked gap intelligence.
 - Truth governance is a core platform concern, not a later cosmetic layer.
 - Galaxy source families and adjacent product knowledge sources have different authority levels and must retain source-family metadata.
 - Target stack is React + Vite + TypeScript, Node.js + TypeScript, Postgres, Redis, and vector retrieval with metadata filters.
@@ -43,12 +43,14 @@ Project initialized and architecture-refined from the user brief, DOCX blueprint
 - Shared architecture image aligns with the plan: product shell branches, connector layer, processing layer, product intelligence layer, evidence tiers, admin/user consoles, intelligence outputs, and User Question -> Intent Router -> Tier-aware Retrieval -> Evidence Ranking -> Answer Generator flow.
 - The app must be manageable from within the system. Product data, source rules, connector policies, endpoint registry entries, navigation, dashboard panels, saved views, design tokens, themes, status colors, density, chart palettes, icons, and UI visibility rules should be admin-managed configuration, not hardcoded constants.
 - Configuration changes must be versioned, audited, previewable, reversible, RBAC-controlled, and exportable/importable for environment promotion.
-- Gap detection is the primary expected outcome. Search, citations, source health, hierarchy, link intelligence, product observations, and truth governance all exist to improve the ability to find, prove, prioritize, and resolve knowledge gaps.
-- Browser-based UAT automation should be a future companion app stacked with Maropost Neural Network. The current app should be ready to consume normalized product-observation evidence from that future app without becoming primarily an automation runner.
+- UAT/product-observation evidence records must exist in the core app. Screenshots, videos, notes, links, files, and structured observations are first-class evidence, not only future automation outputs.
+- Advanced gap analysis, conflicting-content analysis, and content update workflows can be stacked apps built after the core knowledge system is reliable.
+- Browser-based UAT automation should be a future companion app stacked with Maropost Neural Network. The current app should be ready to store normalized product-observation evidence from manual UAT or future automation without becoming primarily an automation runner.
+- Maintain a stacked application ecosystem list: Gap Intelligence And Content Update, Synthetic UAT Automation, AI Support Copilot, Product Launch Readiness, Product Insights And Demand, Developer Intelligence, and Documentation Authoring Assistant.
 
 ## Next Command
 
 `$gsd-discuss-phase 1`
 
 ---
-*State updated: 2026-04-28 after gap-first and future UAT integration refinement*
+*State updated: 2026-04-28 after UAT evidence and stacked apps refinement*
