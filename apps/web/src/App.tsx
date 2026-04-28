@@ -546,6 +546,8 @@ export function App() {
                     <span>{artifact.productId ?? "product unmapped"}</span>
                     <span>{artifact.moduleId ?? "module unmapped"}</span>
                     <span>{artifact.branchId ?? "branch pending"}</span>
+                    <span>v{artifact.artifactVersion}</span>
+                    <span>{artifact.contentHash ? artifact.contentHash.slice(0, 8) : "hash pending"}</span>
                     {artifact.mappingConfidence !== null && <span>{Math.round(artifact.mappingConfidence * 100)}%</span>}
                   </div>
                   {artifact.ontologyPath.length > 0 && <small className="ontology-path">{artifact.ontologyPath.join(" > ")}</small>}

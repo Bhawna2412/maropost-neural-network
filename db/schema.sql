@@ -180,6 +180,9 @@ create table if not exists source_artifacts (
   title text not null,
   artifact_type text not null,
   raw jsonb not null default '{}'::jsonb,
+  content_hash text not null default '',
+  artifact_version integer not null default 1,
+  content_changed_at timestamptz,
   discovered_at timestamptz not null default now(),
   last_fetched_at timestamptz not null default now(),
   unique (connector_id, source_url)
@@ -209,6 +212,9 @@ alter table source_artifacts add column if not exists mapping_status text not nu
 alter table source_artifacts add column if not exists mapping_confidence numeric(5, 4);
 alter table source_artifacts add column if not exists mapping_rationale text;
 alter table source_artifacts add column if not exists ontology_path jsonb not null default '[]'::jsonb;
+alter table source_artifacts add column if not exists content_hash text not null default '';
+alter table source_artifacts add column if not exists artifact_version integer not null default 1;
+alter table source_artifacts add column if not exists content_changed_at timestamptz;
 
 create index if not exists artifact_chunks_artifact_idx on artifact_chunks(artifact_id);
 create index if not exists artifact_chunks_product_idx on artifact_chunks(product_id);
@@ -221,4 +227,5 @@ create index if not exists quality_signals_product_idx on knowledge_quality_sign
 create index if not exists source_artifacts_product_idx on source_artifacts(product_id);
 create index if not exists source_artifacts_mapping_idx on source_artifacts(mapping_status);
 create index if not exists source_artifacts_connector_idx on source_artifacts(connector_id);
+create index if not exists source_artifacts_content_hash_idx on source_artifacts(content_hash);
 create index if not exists ingestion_runs_connector_idx on ingestion_runs(connector_id);

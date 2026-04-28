@@ -237,6 +237,9 @@ export interface SourceArtifactRecord {
   title: string;
   artifactType: "category" | "knowledge-base" | "article" | "discussion" | "media" | "api-response" | "unknown";
   raw: unknown;
+  contentHash: string;
+  artifactVersion: number;
+  contentChangedAt: string | null;
   discoveredAt: string;
   lastFetchedAt: string;
 }

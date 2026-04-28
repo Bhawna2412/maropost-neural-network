@@ -64,6 +64,11 @@ const urlFromRecord = (baseUrl: string, path: string, record: unknown, fallback:
 const artifactId = (connectorId: string, artifactType: string, sourceUrl: string) =>
   `${connectorId}-${artifactType}-${createHash("sha256").update(sourceUrl).digest("hex").slice(0, 24)}`;
 
+const contentHash = (artifact: { title: string; sourceUrl: string; artifactType: string; raw: unknown }) =>
+  createHash("sha256")
+    .update(JSON.stringify({ title: artifact.title, sourceUrl: artifact.sourceUrl, artifactType: artifact.artifactType, raw: artifact.raw }))
+    .digest("hex");
+
 const idValue = (value: unknown): number | string | null =>
   typeof value === "number" || typeof value === "string" ? value : null;
 
@@ -183,6 +188,7 @@ export class GalaxyClient {
         });
         const title = titleFromRecord(enrichedRecord, `${config.label} ${target.type} ${index + 1}`);
         const sourceUrl = urlFromRecord(config.baseUrl, target.path, enrichedRecord, `${target.type}-${index + 1}`);
+        const hash = contentHash({ title, sourceUrl, artifactType: target.type, raw: enrichedRecord });
         artifacts.push({
           id: artifactId(config.id, target.type, sourceUrl),
           connectorId: config.id,
@@ -199,6 +205,9 @@ export class GalaxyClient {
           title,
           artifactType: target.type,
           raw: enrichedRecord,
+          contentHash: hash,
+          artifactVersion: 1,
+          contentChangedAt: discoveredAt,
           discoveredAt,
           lastFetchedAt: discoveredAt
         });

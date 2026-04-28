@@ -38,6 +38,18 @@ const { Pool } = pg;
 const stableId = (prefix: string, value: string) =>
   `${prefix}-${createHash("sha256").update(value).digest("hex").slice(0, 24)}`;
 
+const artifactContentHash = (artifact: Pick<SourceArtifactRecord, "title" | "sourceUrl" | "artifactType" | "raw">) =>
+  createHash("sha256")
+    .update(
+      JSON.stringify({
+        title: artifact.title,
+        sourceUrl: artifact.sourceUrl,
+        artifactType: artifact.artifactType,
+        raw: artifact.raw
+      })
+    )
+    .digest("hex");
+
 const normalizeUrl = (url: string) => {
   try {
     const parsed = new URL(url, galaxyRoot);
@@ -388,12 +400,15 @@ export class KnowledgeRepository {
       title: string;
       artifact_type: SourceArtifactRecord["artifactType"];
       raw: unknown;
+      content_hash: string;
+      artifact_version: number;
+      content_changed_at: Date | null;
       discovered_at: Date;
       last_fetched_at: Date;
     }>(
       `select id, connector_id, source_family, product_id, module_id, branch_id, mapping_scope, mapping_status,
         mapping_confidence, mapping_rationale, ontology_path,
-        source_url, title, artifact_type, raw, discovered_at, last_fetched_at
+        source_url, title, artifact_type, raw, content_hash, artifact_version, content_changed_at, discovered_at, last_fetched_at
        from source_artifacts
        ${where}
        order by last_fetched_at desc, title asc
@@ -417,6 +432,14 @@ export class KnowledgeRepository {
       title: row.title,
       artifactType: row.artifact_type,
       raw: row.raw,
+      contentHash: row.content_hash || artifactContentHash({
+        title: row.title,
+        sourceUrl: row.source_url,
+        artifactType: row.artifact_type,
+        raw: row.raw
+      }),
+      artifactVersion: row.artifact_version,
+      contentChangedAt: row.content_changed_at?.toISOString() ?? null,
       discoveredAt: row.discovered_at.toISOString(),
       lastFetchedAt: row.last_fetched_at.toISOString()
     }));
@@ -444,12 +467,15 @@ export class KnowledgeRepository {
       title: string;
       artifact_type: SourceArtifactRecord["artifactType"];
       raw: unknown;
+      content_hash: string;
+      artifact_version: number;
+      content_changed_at: Date | null;
       discovered_at: Date;
       last_fetched_at: Date;
     }>(
       `select id, connector_id, source_family, product_id, module_id, branch_id, mapping_scope, mapping_status,
         mapping_confidence, mapping_rationale, ontology_path,
-        source_url, title, artifact_type, raw, discovered_at, last_fetched_at
+        source_url, title, artifact_type, raw, content_hash, artifact_version, content_changed_at, discovered_at, last_fetched_at
        from source_artifacts
        where id = $1`,
       [id]
@@ -475,6 +501,14 @@ export class KnowledgeRepository {
       title: row.title,
       artifactType: row.artifact_type,
       raw: row.raw,
+      contentHash: row.content_hash || artifactContentHash({
+        title: row.title,
+        sourceUrl: row.source_url,
+        artifactType: row.artifact_type,
+        raw: row.raw
+      }),
+      artifactVersion: row.artifact_version,
+      contentChangedAt: row.content_changed_at?.toISOString() ?? null,
       discoveredAt: row.discovered_at.toISOString(),
       lastFetchedAt: row.last_fetched_at.toISOString()
     };
@@ -1118,16 +1152,29 @@ export class KnowledgeRepository {
     }
 
     for (const artifact of artifacts) {
+      const hash = artifact.contentHash || artifactContentHash(artifact);
+      const contentChangedAt = artifact.contentChangedAt ?? artifact.lastFetchedAt;
       await this.pool.query(
         `insert into source_artifacts (
           id, connector_id, source_family, product_id, module_id, branch_id, mapping_scope, mapping_status,
           mapping_confidence, mapping_rationale, ontology_path, source_url, title, artifact_type, raw,
-          discovered_at, last_fetched_at
-        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+          content_hash, artifact_version, content_changed_at, discovered_at, last_fetched_at
+        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
         on conflict (connector_id, source_url) do update set
           title = excluded.title,
           raw = excluded.raw,
           artifact_type = excluded.artifact_type,
+          content_hash = excluded.content_hash,
+          artifact_version = case
+            when source_artifacts.content_hash = '' then source_artifacts.artifact_version
+            when source_artifacts.content_hash <> excluded.content_hash then source_artifacts.artifact_version + 1
+            else source_artifacts.artifact_version
+          end,
+          content_changed_at = case
+            when source_artifacts.content_hash = '' then excluded.content_changed_at
+            when source_artifacts.content_hash <> excluded.content_hash then excluded.content_changed_at
+            else source_artifacts.content_changed_at
+          end,
           last_fetched_at = excluded.last_fetched_at,
           mapping_status = coalesce(source_artifacts.mapping_status, excluded.mapping_status),
           ontology_path = case when source_artifacts.ontology_path = '[]'::jsonb then excluded.ontology_path else source_artifacts.ontology_path end`,
@@ -1147,6 +1194,9 @@ export class KnowledgeRepository {
           artifact.title,
           artifact.artifactType,
           JSON.stringify(artifact.raw),
+          hash,
+          artifact.artifactVersion,
+          contentChangedAt,
           artifact.discoveredAt,
           artifact.lastFetchedAt
         ]
