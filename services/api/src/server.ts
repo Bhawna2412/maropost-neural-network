@@ -30,6 +30,7 @@ const productSummary = async () => {
     uatEvidenceCount: state.uatEvidence.length,
     qualitySignalCount: state.qualitySignals.length,
     chunkCount: state.chunkCount,
+    relationshipCount: Object.values(state.relationshipCounts).reduce((sum, count) => sum + count, 0),
     connectorCount: state.connectorConfigs.length
   };
 };
@@ -168,6 +169,21 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
         limit: Number.parseInt(url.searchParams.get("limit") ?? "10", 10)
       })
     );
+    return;
+  }
+
+  if (path === "/api/link-relationships" && request.method === "GET") {
+    sendJson(response, 200, await repository.getRelationships({ limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10) }));
+    return;
+  }
+
+  if (path === "/api/link-relationships/counts" && request.method === "GET") {
+    sendJson(response, 200, await repository.getRelationshipCounts());
+    return;
+  }
+
+  if (path === "/api/link-relationships/build" && request.method === "POST") {
+    sendJson(response, 200, await repository.buildLinkGraphFromArtifacts());
     return;
   }
 

@@ -39,6 +39,7 @@ import type {
   MaropostProduct,
   ProductId,
   KnowledgeChunkRecord,
+  LinkRelationship,
   SearchResultRecord,
   SourceCoverageRecord,
   SourceArtifactRecord,
@@ -57,6 +58,8 @@ interface AppData {
   sourceArtifactCounts: Record<string, number>;
   sourceMappingCounts: Record<string, number>;
   chunkCount: number;
+  relationshipCounts: Record<string, number>;
+  recentRelationships: LinkRelationship[];
   recentChunks: KnowledgeChunkRecord[];
   sourceCoverage: SourceCoverageRecord[];
   stackedApps: typeof stackedApps;
@@ -75,6 +78,8 @@ const seedData: AppData = {
   sourceArtifactCounts: {},
   sourceMappingCounts: {},
   chunkCount: 0,
+  relationshipCounts: {},
+  recentRelationships: [],
   recentChunks: [],
   sourceCoverage: [],
   stackedApps,
@@ -99,6 +104,7 @@ export function App() {
   const [artifactFilter, setArtifactFilter] = useState<"all" | SourceArtifactRecord["artifactType"]>("all");
   const [mappingStatus, setMappingStatus] = useState<"idle" | "running" | "done" | "failed">("idle");
   const [chunkingStatus, setChunkingStatus] = useState<"idle" | "running" | "done" | "failed">("idle");
+  const [linkGraphStatus, setLinkGraphStatus] = useState<"idle" | "running" | "done" | "failed">("idle");
   const [pipelineStatus, setPipelineStatus] = useState<Record<string, "idle" | "running" | "done" | "failed">>({});
   const [reviewArtifacts, setReviewArtifacts] = useState<SourceArtifactRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -183,6 +189,20 @@ export function App() {
       .then(() => loadBootstrap().promise)
       .then(() => setChunkingStatus("done"))
       .catch(() => setChunkingStatus("failed"));
+  };
+
+  const runLinkGraphBuild = () => {
+    setLinkGraphStatus("running");
+    fetch(`${apiBaseUrl}/api/link-relationships/build`, { method: "POST" })
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`Link graph returned ${response.status}`);
+        }
+        return response.json();
+      })
+      .then(() => loadBootstrap().promise)
+      .then(() => setLinkGraphStatus("done"))
+      .catch(() => setLinkGraphStatus("failed"));
   };
 
   const runSearch = () => {
@@ -369,6 +389,12 @@ export function App() {
             detail="Pulled from Galaxy"
           />
           <MetricTile icon={FileSearch} label="Chunks" value={data.chunkCount.toString()} detail="Evidence-backed retrieval units" />
+          <MetricTile
+            icon={Link2}
+            label="Links"
+            value={Object.values(data.relationshipCounts).reduce((sum, count) => sum + count, 0).toString()}
+            detail="Graph relationship records"
+          />
           <MetricTile
             icon={Activity}
             label="Coverage"
@@ -584,6 +610,45 @@ export function App() {
               {data.recentChunks.length === 0 && <p className="empty-note">No chunks are available yet. Run chunking after artifact mapping.</p>}
               {chunkingStatus === "done" && <p className="empty-note">Chunking completed and evidence records were refreshed.</p>}
               {chunkingStatus === "failed" && <p className="empty-note">Chunking failed. Check the API logs before retrying.</p>}
+            </div>
+          </Panel>
+
+          <Panel title="Link Intelligence Layer" icon={Link2}>
+            <div className="pipeline-header">
+              <div>
+                <strong>
+                  {Object.values(data.relationshipCounts).reduce((sum, count) => sum + count, 0)} relationship records
+                </strong>
+                <span>Hub links, canonical URLs, hierarchy edges, and related source references stored as graph records.</span>
+              </div>
+              <button type="button" className="run-map-button" onClick={runLinkGraphBuild} disabled={linkGraphStatus === "running"}>
+                {linkGraphStatus === "running" ? "Building" : "Build graph"}
+              </button>
+            </div>
+            <div className="mapping-counts" aria-label="Relationship counts">
+              {Object.entries(data.relationshipCounts).map(([type, count]) => (
+                <span className="mapping-pill mapped" key={type}>
+                  {count} {type.replaceAll("_", " ")}
+                </span>
+              ))}
+            </div>
+            <div className="record-list">
+              {data.recentRelationships.slice(0, 8).map((relationship) => (
+                <article className="record-row review-row" key={relationship.id}>
+                  <div>
+                    <strong>{relationship.relationshipType.replaceAll("_", " ")}</strong>
+                    <span>{relationship.fromNode.label} &gt; {relationship.toNode.label}</span>
+                  </div>
+                  <div className="record-meta">
+                    <span>{relationship.source}</span>
+                    <span>{Math.round(relationship.confidence * 100)}%</span>
+                    <span>{relationship.toNode.type}</span>
+                  </div>
+                </article>
+              ))}
+              {data.recentRelationships.length === 0 && <p className="empty-note">No link graph has been built yet.</p>}
+              {linkGraphStatus === "done" && <p className="empty-note">Link graph refreshed from current artifacts.</p>}
+              {linkGraphStatus === "failed" && <p className="empty-note">Link graph build failed. Check the API logs before retrying.</p>}
             </div>
           </Panel>
 

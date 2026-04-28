@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import pg from "pg";
 import {
@@ -21,15 +22,96 @@ import type {
   ProductId,
   KnowledgeChunkRecord,
   ChunkingRun,
+  LinkGraphBuildRun,
+  LinkRelationship,
   SearchResultRecord,
   SourceCoverageRecord,
   SourceArtifactRecord,
   ArtifactMappingResult,
+  RelationshipType,
   UatEvidenceRecord
 } from "../../../packages/core/src/index.ts";
 import { buildChunksForArtifact } from "./chunker.ts";
 
 const { Pool } = pg;
+
+const stableId = (prefix: string, value: string) =>
+  `${prefix}-${createHash("sha256").update(value).digest("hex").slice(0, 24)}`;
+
+const normalizeUrl = (url: string) => {
+  try {
+    const parsed = new URL(url, galaxyRoot);
+    parsed.hash = "";
+    return parsed.toString().replace(/\/$/, "");
+  } catch {
+    return url.trim();
+  }
+};
+
+const nodeTypeForArtifact = (artifact: SourceArtifactRecord) => {
+  if (artifact.branchId === "release-notes") {
+    return "release-note";
+  }
+  if (artifact.artifactType === "article") {
+    return "article";
+  }
+  if (artifact.artifactType === "media") {
+    return "training-asset";
+  }
+  return "source-url";
+};
+
+const extractUrls = (value: unknown) => {
+  const urls = new Set<string>();
+  const addUrl = (url: string) => urls.add(normalizeUrl(url.replaceAll("\\/", "/").replaceAll("\\u0026", "&")));
+  const walk = (record: unknown, key = "") => {
+    if (typeof record === "string") {
+      if (key.toLowerCase().includes("url") && record.startsWith("http")) {
+        addUrl(record);
+      }
+      if (key === "body" || key === "description") {
+        for (const match of record.matchAll(/href=["'](https?:\/\/[^"']+)["']/g)) {
+          addUrl(match[1] ?? "");
+        }
+      }
+      return;
+    }
+    if (Array.isArray(record)) {
+      record.forEach((item) => walk(item, key));
+      return;
+    }
+    if (record && typeof record === "object") {
+      for (const [childKey, childValue] of Object.entries(record)) {
+        walk(childValue, childKey);
+      }
+    }
+  };
+  walk(value);
+  return [...urls].slice(0, 40);
+};
+
+const relationshipTypeForUrl = (url: string, artifact: SourceArtifactRecord, targetArtifact?: SourceArtifactRecord): RelationshipType => {
+  const lowered = url.toLowerCase();
+  if (targetArtifact?.productId && artifact.productId && targetArtifact.productId !== artifact.productId) {
+    return "cross_product_dependency";
+  }
+  if (lowered.includes("release") || targetArtifact?.branchId === "release-notes") {
+    return "release_note_reference";
+  }
+  if (lowered.includes("/api") || lowered.includes("developer") || targetArtifact?.branchId === "api-documentation") {
+    return "api_doc_reference";
+  }
+  if (lowered.includes("training") || lowered.includes("youtube") || lowered.includes("vimeo") || targetArtifact?.branchId === "training-videos") {
+    return "training_reference";
+  }
+  if (targetArtifact?.moduleId && artifact.moduleId && targetArtifact.moduleId !== artifact.moduleId) {
+    return "module_dependency";
+  }
+  if (lowered.includes("/kb/articles/") || lowered.includes("/discussion/") || lowered.includes("/categories/")) {
+    return "related_article";
+  }
+  return "suggested_next_step";
+};
 
 export interface KnowledgeState {
   galaxyRoot: string;
@@ -43,6 +125,8 @@ export interface KnowledgeState {
   sourceArtifactCounts: Record<string, number>;
   sourceMappingCounts: Record<string, number>;
   chunkCount: number;
+  relationshipCounts: Record<string, number>;
+  recentRelationships: LinkRelationship[];
   recentChunks: KnowledgeChunkRecord[];
   sourceCoverage: SourceCoverageRecord[];
   stackedApps: typeof stackedApps;
@@ -87,6 +171,8 @@ export class KnowledgeRepository {
         sourceArtifactCounts: {},
         sourceMappingCounts: {},
         chunkCount: 0,
+        relationshipCounts: {},
+        recentRelationships: [],
         recentChunks: [],
         sourceCoverage: [],
         stackedApps,
@@ -106,6 +192,8 @@ export class KnowledgeRepository {
       sourceArtifactCounts: await this.getSourceArtifactCounts(),
       sourceMappingCounts: await this.getSourceMappingCounts(),
       chunkCount: await this.getChunkCount(),
+      relationshipCounts: await this.getRelationshipCounts(),
+      recentRelationships: await this.getRelationships({ limit: 12 }),
       recentChunks: await this.getChunks({ limit: 8 }),
       sourceCoverage: await this.getSourceCoverage(),
       stackedApps,
@@ -490,6 +578,69 @@ export class KnowledgeRepository {
     return Number(result.rows[0]?.count ?? 0);
   }
 
+  async getRelationshipCounts(): Promise<Record<string, number>> {
+    if (!this.pool) {
+      return {};
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<{ relationship_type: string; count: string }>(
+      "select relationship_type, count(*) from relationship_records group by relationship_type order by relationship_type"
+    );
+    return Object.fromEntries(result.rows.map((row) => [row.relationship_type, Number(row.count)]));
+  }
+
+  async getRelationships(filters: { limit?: number } = {}): Promise<LinkRelationship[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<{
+      id: string;
+      relationship_type: RelationshipType;
+      source: LinkRelationship["source"];
+      confidence: string;
+      created_at: Date;
+      last_verified_at: Date | null;
+      from_id: string;
+      from_type: LinkRelationship["fromNode"]["type"];
+      from_label: string;
+      to_id: string;
+      to_type: LinkRelationship["toNode"]["type"];
+      to_label: string;
+    }>(
+      `select r.id, r.relationship_type, r.source, r.confidence, r.created_at, r.last_verified_at,
+        from_node.id as from_id, from_node.node_type as from_type, from_node.label as from_label,
+        to_node.id as to_id, to_node.node_type as to_type, to_node.label as to_label
+       from relationship_records r
+       join knowledge_nodes from_node on from_node.id = r.from_node_id
+       join knowledge_nodes to_node on to_node.id = r.to_node_id
+       order by r.last_verified_at desc nulls last, r.created_at desc
+       limit $1`,
+      [Math.min(Math.max(filters.limit ?? 25, 1), 100)]
+    );
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      fromNode: {
+        id: row.from_id,
+        type: row.from_type,
+        label: row.from_label
+      },
+      toNode: {
+        id: row.to_id,
+        type: row.to_type,
+        label: row.to_label
+      },
+      relationshipType: row.relationship_type,
+      source: row.source,
+      confidence: Number(row.confidence),
+      createdAt: row.created_at.toISOString(),
+      lastVerifiedAt: row.last_verified_at?.toISOString() ?? null
+    }));
+  }
+
   async getChunks(filters: { productId?: ProductId | null; limit?: number } = {}): Promise<KnowledgeChunkRecord[]> {
     if (!this.pool) {
       return [];
@@ -695,6 +846,172 @@ export class KnowledgeRepository {
       }
     }
     return results.length;
+  }
+
+  async buildLinkGraphFromArtifacts(): Promise<LinkGraphBuildRun> {
+    if (!this.pool) {
+      return { artifactsProcessed: 0, nodesUpserted: 0, relationshipsUpserted: 0 };
+    }
+
+    await this.initialize();
+    let nodesUpserted = 0;
+    let relationshipsUpserted = 0;
+    const products = await this.getProducts();
+    const artifacts = (await this.getSourceArtifacts({ limit: 1000 })).filter((artifact) => artifact.mappingStatus !== "ignored");
+    const artifactByUrl = new Map(artifacts.map((artifact) => [normalizeUrl(artifact.sourceUrl), artifact]));
+
+    await this.pool.query("delete from relationship_records where relationship_type <> 'potential_future_evidence'");
+
+    const upsertNode = async (
+      id: string,
+      nodeType: LinkRelationship["fromNode"]["type"],
+      label: string,
+      productId: ProductId | null,
+      metadata: Record<string, unknown> = {}
+    ) => {
+      await this.pool!.query(
+        `insert into knowledge_nodes (id, node_type, label, product_id, metadata)
+         values ($1, $2, $3, $4, $5)
+         on conflict (id) do update set node_type = excluded.node_type, label = excluded.label,
+         product_id = excluded.product_id, metadata = excluded.metadata`,
+        [id, nodeType, label, productId, JSON.stringify(metadata)]
+      );
+      nodesUpserted += 1;
+    };
+
+    const upsertRelationship = async (
+      fromNodeId: string,
+      toNodeId: string,
+      relationshipType: RelationshipType,
+      source: LinkRelationship["source"],
+      confidence: number
+    ) => {
+      const id = stableId("rel", `${fromNodeId}:${relationshipType}:${toNodeId}`);
+      await this.pool!.query(
+        `insert into relationship_records (
+           id, from_node_id, to_node_id, relationship_type, source, confidence, last_verified_at
+         ) values ($1, $2, $3, $4, $5, $6, now())
+         on conflict (id) do update set source = excluded.source, confidence = excluded.confidence,
+         last_verified_at = excluded.last_verified_at`,
+        [id, fromNodeId, toNodeId, relationshipType, source, confidence]
+      );
+      relationshipsUpserted += 1;
+    };
+
+    await upsertNode("maropost-root", "maropost", "Maropost", null, { level: "root" });
+
+    for (const product of products) {
+      const productNodeId = `product-${product.id}`;
+      const productUrlNodeId = stableId("url", normalizeUrl(product.galaxyHubUrl));
+      await upsertNode(productNodeId, "product", product.label, product.id, {
+        galaxyHubUrl: product.galaxyHubUrl,
+        shellType: product.shellType,
+        visibilityStatus: product.visibilityStatus
+      });
+      await upsertNode(productUrlNodeId, "source-url", product.galaxyHubUrl, product.id, { url: product.galaxyHubUrl });
+      await upsertRelationship("maropost-root", productNodeId, "contains", "admin", 1);
+      await upsertRelationship(productNodeId, productUrlNodeId, "product_root_hub", "admin", 1);
+
+      for (const branch of product.branches) {
+        const branchNodeId = `product-${product.id}-branch-${branch.id}`;
+        const resolvedHubUrl = branch.hubUrlPattern.startsWith("/")
+          ? `${galaxyRoot.replace(/\/$/, "")}${branch.hubUrlPattern}`
+          : branch.hubUrlPattern.startsWith("http")
+            ? branch.hubUrlPattern
+            : null;
+        await upsertNode(branchNodeId, "branch", branch.label, product.id, {
+          branchId: branch.id,
+          sourceFamily: branch.sourceFamily,
+          evidenceTier: branch.evidenceTier,
+          purpose: branch.purpose,
+          hubUrlPattern: branch.hubUrlPattern
+        });
+        await upsertRelationship(productNodeId, branchNodeId, "contains", "admin", 1);
+        if (resolvedHubUrl) {
+          const branchUrlNodeId = stableId("url", normalizeUrl(resolvedHubUrl));
+          await upsertNode(branchUrlNodeId, "source-url", resolvedHubUrl, product.id, { url: resolvedHubUrl });
+          await upsertRelationship(branchNodeId, branchUrlNodeId, "branch_hub", "admin", 0.85);
+        }
+      }
+
+      for (const module of product.modules) {
+        const moduleNodeId = `product-${product.id}-module-${module.id}`;
+        await upsertNode(moduleNodeId, "module", module.label, product.id, {
+          moduleId: module.id,
+          description: module.description
+        });
+        await upsertRelationship(productNodeId, moduleNodeId, "contains", "admin", 1);
+      }
+    }
+
+    for (const artifact of artifacts) {
+      const artifactNodeId = `source-artifact-${artifact.id}`;
+      const canonicalUrl = normalizeUrl(artifact.sourceUrl);
+      const canonicalUrlNodeId = stableId("url", canonicalUrl);
+      await upsertNode(artifactNodeId, nodeTypeForArtifact(artifact), artifact.title, artifact.productId, {
+        artifactId: artifact.id,
+        artifactType: artifact.artifactType,
+        branchId: artifact.branchId,
+        moduleId: artifact.moduleId,
+        ontologyPath: artifact.ontologyPath,
+        mappingStatus: artifact.mappingStatus,
+        mappingScope: artifact.mappingScope
+      });
+      await upsertNode(canonicalUrlNodeId, "source-url", canonicalUrl, artifact.productId, { url: canonicalUrl });
+      await upsertRelationship(artifactNodeId, canonicalUrlNodeId, "canonical_url", "connector", artifact.mappingConfidence ?? 0.65);
+
+      if (artifact.productId) {
+        await upsertRelationship(`product-${artifact.productId}`, artifactNodeId, "contains", "parser", artifact.mappingConfidence ?? 0.65);
+      }
+      if (artifact.productId && artifact.branchId) {
+        await upsertRelationship(
+          `product-${artifact.productId}-branch-${artifact.branchId}`,
+          artifactNodeId,
+          "contains",
+          "parser",
+          artifact.mappingConfidence ?? 0.65
+        );
+      }
+      if (artifact.productId && artifact.moduleId) {
+        await upsertRelationship(
+          `product-${artifact.productId}-module-${artifact.moduleId}`,
+          artifactNodeId,
+          "source_supports_claim",
+          "parser",
+          artifact.mappingConfidence ?? 0.65
+        );
+      }
+
+      for (const url of extractUrls(artifact.raw)) {
+        if (url === canonicalUrl) {
+          continue;
+        }
+        const targetArtifact = artifactByUrl.get(url);
+        const targetNodeId = targetArtifact ? `source-artifact-${targetArtifact.id}` : stableId("url", url);
+        if (targetArtifact) {
+          await upsertNode(targetNodeId, nodeTypeForArtifact(targetArtifact), targetArtifact.title, targetArtifact.productId, {
+            artifactId: targetArtifact.id,
+            artifactType: targetArtifact.artifactType,
+            branchId: targetArtifact.branchId,
+            moduleId: targetArtifact.moduleId,
+            ontologyPath: targetArtifact.ontologyPath,
+            mappingStatus: targetArtifact.mappingStatus,
+            mappingScope: targetArtifact.mappingScope
+          });
+        } else {
+          await upsertNode(targetNodeId, "source-url", url, artifact.productId, { url });
+        }
+        await upsertRelationship(
+          artifactNodeId,
+          targetNodeId,
+          relationshipTypeForUrl(url, artifact, targetArtifact),
+          "parser",
+          targetArtifact ? 0.8 : 0.55
+        );
+      }
+    }
+
+    return { artifactsProcessed: artifacts.length, nodesUpserted, relationshipsUpserted };
   }
 
   private async storeCategoryXRelationship(result: ArtifactMappingResult) {

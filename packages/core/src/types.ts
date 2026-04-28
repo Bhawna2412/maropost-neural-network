@@ -44,6 +44,7 @@ export type UserRole =
   | "future-customer";
 
 export type RelationshipType =
+  | "contains"
   | "product_root_hub"
   | "branch_hub"
   | "canonical_url"
@@ -89,6 +90,12 @@ export interface LinkRelationship {
   confidence: number;
   createdAt: string;
   lastVerifiedAt: string | null;
+}
+
+export interface LinkGraphBuildRun {
+  artifactsProcessed: number;
+  nodesUpserted: number;
+  relationshipsUpserted: number;
 }
 
 export interface ProductBranch {
