@@ -296,6 +296,38 @@ export interface ChunkingRun {
   evidenceCreated: number;
 }
 
+export interface SemanticEntity {
+  type: "api-endpoint" | "ui-path" | "release-version" | "product-term" | "error" | "permission" | "unknown";
+  value: string;
+  confidence: number;
+}
+
+export interface ChunkSemanticRecord {
+  id: string;
+  chunkId: string;
+  artifactId: string;
+  productId: ProductId | null;
+  moduleId: string | null;
+  branchId: BranchId | null;
+  intents: string[];
+  topics: string[];
+  entities: SemanticEntity[];
+  roles: UserRole[];
+  featureCandidates: string[];
+  taskCandidates: string[];
+  confidence: number;
+  processorVersion: string;
+  ontologySpine: OntologySpine;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SemanticProcessingRun {
+  chunksProcessed: number;
+  semanticRecordsUpserted: number;
+  processorVersion: string;
+}
+
 export interface SearchResultRecord {
   chunk: KnowledgeChunkRecord;
   score: number;

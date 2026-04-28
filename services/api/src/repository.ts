@@ -22,10 +22,12 @@ import type {
   ProductId,
   KnowledgeChunkRecord,
   ChunkingRun,
+  ChunkSemanticRecord,
   LinkGraphBuildRun,
   LinkRelationship,
   OntologySpine,
   SearchResultRecord,
+  SemanticProcessingRun,
   SourceCoverageRecord,
   SourceArtifactRecord,
   SourceArtifactVersionRecord,
@@ -34,6 +36,7 @@ import type {
   UatEvidenceRecord
 } from "../../../packages/core/src/index.ts";
 import { buildChunksForArtifact } from "./chunker.ts";
+import { buildSemanticRecord, SEMANTIC_PROCESSOR_VERSION } from "./semanticProcessor.ts";
 
 const { Pool } = pg;
 
@@ -129,6 +132,23 @@ const relationshipTypeForUrl = (url: string, artifact: SourceArtifactRecord, tar
 
 const spineFromValue = (value: unknown) =>
   value && typeof value === "object" && "root" in value ? (value as OntologySpine) : null;
+
+type ChunkRow = {
+  id: string;
+  artifact_id: string;
+  product_id: ProductId | null;
+  module_id: string | null;
+  branch_id: KnowledgeChunkRecord["branchId"];
+  chunk_index: number;
+  title: string;
+  content: string;
+  token_estimate: number;
+  evidence_id: string;
+  source_url: string;
+  ontology_path: string[];
+  ontology_spine: unknown;
+  created_at: Date;
+};
 
 export interface KnowledgeState {
   galaxyRoot: string;
@@ -338,6 +358,42 @@ export class KnowledgeRepository {
       chunk,
       evidence: detail.evidenceId ? { id: detail.evidenceId } : null,
       path: artifact.ontologyPath.length > 0 ? artifact.ontologyPath : ["Maropost", artifact.title]
+    };
+  }
+
+  private async chunkFromRow(row: ChunkRow): Promise<KnowledgeChunkRecord> {
+    const moduleId = row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id;
+    const chunk = {
+      id: row.id,
+      artifactId: row.artifact_id,
+      productId: row.product_id,
+      moduleId,
+      branchId: row.branch_id,
+      chunkIndex: row.chunk_index,
+      title: row.title,
+      content: row.content,
+      tokenEstimate: row.token_estimate,
+      evidenceId: row.evidence_id,
+      sourceUrl: row.source_url,
+      ontologyPath: row.ontology_path,
+      createdAt: row.created_at.toISOString()
+    };
+    return {
+      ...chunk,
+      ontologySpine:
+        spineFromValue(row.ontology_spine) ??
+        (await this.buildOntologySpine(
+          {
+            id: row.artifact_id,
+            productId: row.product_id,
+            moduleId,
+            branchId: row.branch_id,
+            ontologyPath: row.ontology_path,
+            title: row.title,
+            sourceUrl: row.source_url
+          },
+          { chunkId: row.id, chunkIndex: row.chunk_index, chunkTitle: row.title, evidenceId: row.evidence_id }
+        ))
     };
   }
 
@@ -877,22 +933,7 @@ export class KnowledgeRepository {
     values.push(Math.min(Math.max(filters.limit ?? 25, 1), 100));
     const limitIndex = values.length;
     const where = conditions.length > 0 ? `where ${conditions.join(" and ")}` : "";
-    const result = await this.pool.query<{
-      id: string;
-      artifact_id: string;
-      product_id: ProductId | null;
-      module_id: string | null;
-      branch_id: KnowledgeChunkRecord["branchId"];
-      chunk_index: number;
-      title: string;
-      content: string;
-      token_estimate: number;
-      evidence_id: string;
-      source_url: string;
-      ontology_path: string[];
-      ontology_spine: unknown;
-      created_at: Date;
-    }>(
+    const result = await this.pool.query<ChunkRow>(
       `select id, artifact_id, product_id, module_id, branch_id, chunk_index, title, content, token_estimate,
         evidence_id, source_url, ontology_path, ontology_spine, created_at
        from artifact_chunks
@@ -902,42 +943,159 @@ export class KnowledgeRepository {
       values
     );
 
-    return Promise.all(
-      result.rows.map(async (row) => {
-        const chunk = {
-          id: row.id,
-          artifactId: row.artifact_id,
-          productId: row.product_id,
-          moduleId: row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id,
-          branchId: row.branch_id,
-          chunkIndex: row.chunk_index,
-          title: row.title,
-          content: row.content,
-          tokenEstimate: row.token_estimate,
-          evidenceId: row.evidence_id,
-          sourceUrl: row.source_url,
-          ontologyPath: row.ontology_path,
-          createdAt: row.created_at.toISOString()
-        };
-        return {
-          ...chunk,
-          ontologySpine:
-            spineFromValue(row.ontology_spine) ??
-            (await this.buildOntologySpine(
-              {
-                id: row.artifact_id,
-                productId: row.product_id,
-                moduleId: row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id,
-                branchId: row.branch_id,
-                ontologyPath: row.ontology_path,
-                title: row.title,
-                sourceUrl: row.source_url
-              },
-              { chunkId: row.id, chunkIndex: row.chunk_index, chunkTitle: row.title, evidenceId: row.evidence_id }
-            ))
-        };
-      })
+    return Promise.all(result.rows.map((row) => this.chunkFromRow(row)));
+  }
+
+  async processChunkSemantics(): Promise<SemanticProcessingRun> {
+    if (!this.pool) {
+      return { chunksProcessed: 0, semanticRecordsUpserted: 0, processorVersion: SEMANTIC_PROCESSOR_VERSION };
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<ChunkRow>(
+      `select id, artifact_id, product_id, module_id, branch_id, chunk_index, title, content, token_estimate,
+        evidence_id, source_url, ontology_path, ontology_spine, created_at
+       from artifact_chunks
+       order by created_at desc, title asc, chunk_index asc`
     );
+
+    const chunks = await Promise.all(result.rows.map((row) => this.chunkFromRow(row)));
+    let semanticRecordsUpserted = 0;
+    for (const chunk of chunks) {
+      const record = buildSemanticRecord(chunk);
+      await this.pool.query(
+        `insert into chunk_semantics (
+          id, chunk_id, artifact_id, product_id, module_id, branch_id, intents, topics, entities, roles,
+          feature_candidates, task_candidates, confidence, processor_version, ontology_spine, created_at, updated_at
+        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+        on conflict (chunk_id, processor_version) do update set
+          id = excluded.id,
+          artifact_id = excluded.artifact_id,
+          product_id = excluded.product_id,
+          module_id = excluded.module_id,
+          branch_id = excluded.branch_id,
+          intents = excluded.intents,
+          topics = excluded.topics,
+          entities = excluded.entities,
+          roles = excluded.roles,
+          feature_candidates = excluded.feature_candidates,
+          task_candidates = excluded.task_candidates,
+          confidence = excluded.confidence,
+          ontology_spine = excluded.ontology_spine,
+          updated_at = excluded.updated_at`,
+        [
+          record.id,
+          record.chunkId,
+          record.artifactId,
+          record.productId,
+          record.productId && record.moduleId ? `${record.productId}-${record.moduleId}` : null,
+          record.branchId,
+          record.intents,
+          record.topics,
+          JSON.stringify(record.entities),
+          record.roles,
+          record.featureCandidates,
+          record.taskCandidates,
+          record.confidence,
+          record.processorVersion,
+          JSON.stringify(record.ontologySpine),
+          record.createdAt,
+          record.updatedAt
+        ]
+      );
+      semanticRecordsUpserted += 1;
+    }
+
+    return { chunksProcessed: chunks.length, semanticRecordsUpserted, processorVersion: SEMANTIC_PROCESSOR_VERSION };
+  }
+
+  async getChunkSemantics(filters: { productId?: ProductId | null; limit?: number } = {}): Promise<ChunkSemanticRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+    if (filters.productId) {
+      values.push(filters.productId);
+      conditions.push(`product_id = $${values.length}`);
+    }
+    values.push(Math.min(Math.max(filters.limit ?? 25, 1), 100));
+    const limitIndex = values.length;
+    const where = conditions.length > 0 ? `where ${conditions.join(" and ")}` : "";
+    const result = await this.pool.query<{
+      id: string;
+      chunk_id: string;
+      artifact_id: string;
+      product_id: ProductId | null;
+      module_id: string | null;
+      branch_id: ChunkSemanticRecord["branchId"];
+      intents: string[];
+      topics: string[];
+      entities: ChunkSemanticRecord["entities"];
+      roles: ChunkSemanticRecord["roles"];
+      feature_candidates: string[];
+      task_candidates: string[];
+      confidence: string;
+      processor_version: string;
+      ontology_spine: unknown;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `select id, chunk_id, artifact_id, product_id, module_id, branch_id, intents, topics, entities, roles,
+        feature_candidates, task_candidates, confidence, processor_version, ontology_spine, created_at, updated_at
+       from chunk_semantics
+       ${where}
+       order by updated_at desc, confidence desc
+       limit $${limitIndex}`,
+      values
+    );
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      chunkId: row.chunk_id,
+      artifactId: row.artifact_id,
+      productId: row.product_id,
+      moduleId: row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id,
+      branchId: row.branch_id,
+      intents: row.intents,
+      topics: row.topics,
+      entities: row.entities,
+      roles: row.roles,
+      featureCandidates: row.feature_candidates,
+      taskCandidates: row.task_candidates,
+      confidence: Number(row.confidence),
+      processorVersion: row.processor_version,
+      ontologySpine: spineFromValue(row.ontology_spine) ?? { root: "Maropost", product: null, branch: null, module: null, feature: null, task: null, folder: { path: [] }, article: null, section: null, chunk: null, evidence: null, path: ["Maropost"] },
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString()
+    }));
+  }
+
+  async getSemanticCounts() {
+    if (!this.pool) {
+      return { total: 0, byProduct: {}, byBranch: {}, byTopic: {}, processorVersion: SEMANTIC_PROCESSOR_VERSION };
+    }
+
+    await this.initialize();
+    const total = await this.pool.query<{ count: string }>("select count(*) from chunk_semantics");
+    const byProductRows = await this.pool.query<{ product_id: string | null; count: string }>(
+      "select coalesce(product_id, 'global') as product_id, count(*) from chunk_semantics group by coalesce(product_id, 'global')"
+    );
+    const byBranchRows = await this.pool.query<{ branch_id: string | null; count: string }>(
+      "select coalesce(branch_id, 'unassigned') as branch_id, count(*) from chunk_semantics group by coalesce(branch_id, 'unassigned')"
+    );
+    const byTopicRows = await this.pool.query<{ topic: string; count: string }>(
+      "select topic, count(*) from chunk_semantics cross join unnest(topics) as topic group by topic order by count(*) desc"
+    );
+    return {
+      total: Number(total.rows[0]?.count ?? 0),
+      byProduct: Object.fromEntries(byProductRows.rows.map((row) => [row.product_id ?? "global", Number(row.count)])),
+      byBranch: Object.fromEntries(byBranchRows.rows.map((row) => [row.branch_id ?? "unassigned", Number(row.count)])),
+      byTopic: Object.fromEntries(byTopicRows.rows.map((row) => [row.topic, Number(row.count)])),
+      processorVersion: SEMANTIC_PROCESSOR_VERSION
+    };
   }
 
   async searchChunks(query: string, filters: { productId?: ProductId | null; limit?: number } = {}): Promise<SearchResultRecord[]> {

@@ -30,6 +30,7 @@ const productSummary = async () => {
     uatEvidenceCount: state.uatEvidence.length,
     qualitySignalCount: state.qualitySignals.length,
     chunkCount: state.chunkCount,
+    semanticRecordCount: (await repository.getSemanticCounts()).total,
     relationshipCount: Object.values(state.relationshipCounts).reduce((sum, count) => sum + count, 0),
     connectorCount: state.connectorConfigs.length
   };
@@ -167,6 +168,23 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  if (path === "/api/semantics" && request.method === "GET") {
+    sendJson(
+      response,
+      200,
+      await repository.getChunkSemantics({
+        productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
+        limit: Number.parseInt(url.searchParams.get("limit") ?? "25", 10)
+      })
+    );
+    return;
+  }
+
+  if (path === "/api/semantics/counts" && request.method === "GET") {
+    sendJson(response, 200, await repository.getSemanticCounts());
+    return;
+  }
+
   if (path === "/api/search" && request.method === "GET") {
     sendJson(
       response,
@@ -196,6 +214,11 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
 
   if (path === "/api/source-artifacts/chunk" && request.method === "POST") {
     sendJson(response, 200, await repository.chunkMappedArtifacts());
+    return;
+  }
+
+  if (path === "/api/semantics/process" && request.method === "POST") {
+    sendJson(response, 200, await repository.processChunkSemantics());
     return;
   }
 
@@ -269,10 +292,12 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       const classifyRun = classifyArtifacts(await repository.getSourceArtifacts({ limit: 1000 }));
       const updated = await repository.updateArtifactMappings(classifyRun.results);
       const chunkingRun = await repository.chunkMappedArtifacts();
+      const semanticRun = await repository.processChunkSemantics();
       sendJson(response, 200, {
         run: finishedRun,
         classify: { ...classifyRun, updated },
-        chunking: chunkingRun
+        chunking: chunkingRun,
+        semantics: semanticRun
       });
     } catch (error) {
       run.status = "failed";

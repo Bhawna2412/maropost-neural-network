@@ -221,6 +221,27 @@ create table if not exists artifact_chunks (
   unique (artifact_id, chunk_index)
 );
 
+create table if not exists chunk_semantics (
+  id text primary key,
+  chunk_id text not null references artifact_chunks(id) on delete cascade,
+  artifact_id text not null references source_artifacts(id) on delete cascade,
+  product_id text references products(id),
+  module_id text references product_modules(id),
+  branch_id text,
+  intents text[] not null default array[]::text[],
+  topics text[] not null default array[]::text[],
+  entities jsonb not null default '[]'::jsonb,
+  roles text[] not null default array[]::text[],
+  feature_candidates text[] not null default array[]::text[],
+  task_candidates text[] not null default array[]::text[],
+  confidence numeric(5, 4) not null default 0.5,
+  processor_version text not null,
+  ontology_spine jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (chunk_id, processor_version)
+);
+
 alter table source_artifacts add column if not exists module_id text references product_modules(id);
 alter table source_artifacts add column if not exists branch_id text;
 alter table source_artifacts add column if not exists mapping_scope text not null default 'review';
@@ -249,4 +270,9 @@ create index if not exists source_artifacts_connector_idx on source_artifacts(co
 create index if not exists source_artifacts_content_hash_idx on source_artifacts(content_hash);
 create index if not exists source_artifact_versions_artifact_idx on source_artifact_versions(artifact_id);
 create index if not exists source_artifact_versions_hash_idx on source_artifact_versions(content_hash);
+create index if not exists chunk_semantics_chunk_idx on chunk_semantics(chunk_id);
+create index if not exists chunk_semantics_product_idx on chunk_semantics(product_id);
+create index if not exists chunk_semantics_branch_idx on chunk_semantics(branch_id);
+create index if not exists chunk_semantics_topics_idx on chunk_semantics using gin(topics);
+create index if not exists chunk_semantics_intents_idx on chunk_semantics using gin(intents);
 create index if not exists ingestion_runs_connector_idx on ingestion_runs(connector_id);
