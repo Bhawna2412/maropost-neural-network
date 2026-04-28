@@ -80,15 +80,189 @@ const branchOverrides: Record<string, BranchId | null> = {
   "/kb/neto-releases": "release-notes",
   "/categories/neto-discussions": "community-discussions",
   "/categories/neto-ideas": "product-ideas",
+  "/categories/neto-resources": "resources-blogs",
+  "/categories/neto-training": "training-videos",
+  "/categories/inboxaware-idea": "product-ideas",
+  "/categories/jetsend-idea": "product-ideas",
+  "/categories/retail-cloud-ideas": "product-ideas",
   "/kb/retail-express": "help-articles",
   "/kb/retail-express-releases": "release-notes"
 };
 
-const categoryXPaths = new Set([
-  "/categories/product-releases",
-  "/categories/reported-posts",
-  "/categories/resources"
-]);
+interface SlugMappingRule {
+  productId: ProductId | null;
+  moduleId: string | null;
+  branchId: BranchId | null;
+  mappingScope: SourceArtifactRecord["mappingScope"];
+  confidence: number;
+  ontologyLabel: string;
+  rationale: string;
+}
+
+const categorySlugRules: Record<string, SlugMappingRule> = {
+  "/categories/neto-discussions": {
+    productId: "neto-by-maropost",
+    moduleId: null,
+    branchId: "community-discussions",
+    mappingScope: "product",
+    confidence: 0.85,
+    ontologyLabel: "Neto by Maropost",
+    rationale: "Mapped by explicit category-slug inheritance from Neto Discussions."
+  },
+  "/categories/neto-ideas": {
+    productId: "neto-by-maropost",
+    moduleId: null,
+    branchId: "product-ideas",
+    mappingScope: "product",
+    confidence: 0.85,
+    ontologyLabel: "Neto by Maropost",
+    rationale: "Mapped by explicit category-slug inheritance from Neto Ideas."
+  },
+  "/categories/neto-resources": {
+    productId: "neto-by-maropost",
+    moduleId: null,
+    branchId: "resources-blogs",
+    mappingScope: "product",
+    confidence: 0.85,
+    ontologyLabel: "Neto by Maropost",
+    rationale: "Mapped by explicit category-slug inheritance from Neto Resources."
+  },
+  "/categories/neto-training": {
+    productId: "neto-by-maropost",
+    moduleId: null,
+    branchId: "training-videos",
+    mappingScope: "product",
+    confidence: 0.85,
+    ontologyLabel: "Neto by Maropost",
+    rationale: "Mapped by explicit category-slug inheritance from Neto Training."
+  },
+  "/categories/inboxaware-idea": {
+    productId: "inboxaware",
+    moduleId: null,
+    branchId: "product-ideas",
+    mappingScope: "product",
+    confidence: 0.8,
+    ontologyLabel: "InboxAware",
+    rationale: "Mapped by explicit category-slug inheritance to hidden InboxAware ideas shell."
+  },
+  "/categories/inboxaware-contact-us": {
+    productId: "inboxaware",
+    moduleId: null,
+    branchId: "help-articles",
+    mappingScope: "product",
+    confidence: 0.75,
+    ontologyLabel: "InboxAware",
+    rationale: "Mapped by explicit category-slug inheritance to hidden InboxAware contact/support shell."
+  },
+  "/categories/jetsend-idea": {
+    productId: "jetsend",
+    moduleId: null,
+    branchId: "product-ideas",
+    mappingScope: "product",
+    confidence: 0.8,
+    ontologyLabel: "JetSend",
+    rationale: "Mapped by explicit category-slug inheritance to hidden JetSend ideas shell."
+  },
+  "/categories/jetsend-contact-us": {
+    productId: "jetsend",
+    moduleId: null,
+    branchId: "help-articles",
+    mappingScope: "product",
+    confidence: 0.75,
+    ontologyLabel: "JetSend",
+    rationale: "Mapped by explicit category-slug inheritance to hidden JetSend contact/support shell."
+  },
+  "/categories/retail-cloud-ideas": {
+    productId: "retail-cloud",
+    moduleId: null,
+    branchId: "product-ideas",
+    mappingScope: "product",
+    confidence: 0.75,
+    ontologyLabel: "Retail Cloud",
+    rationale: "Mapped by explicit category-slug inheritance to legacy Retail Cloud ideas shell."
+  },
+  "/categories/unsorted": {
+    productId: "category-x",
+    moduleId: "unassigned-repository",
+    branchId: null,
+    mappingScope: "product",
+    confidence: 0.7,
+    ontologyLabel: "Category X",
+    rationale: "Mapped to admin-only Category X by global/system bucket policy for Unsorted."
+  },
+  "/categories/news-announcements": {
+    productId: "category-x",
+    moduleId: "unassigned-repository",
+    branchId: "resources-blogs",
+    mappingScope: "product",
+    confidence: 0.7,
+    ontologyLabel: "Category X",
+    rationale: "Mapped to admin-only Category X by global/system bucket policy for time-sensitive news."
+  },
+  "/categories/product-releases": {
+    productId: "category-x",
+    moduleId: "unassigned-repository",
+    branchId: "release-notes",
+    mappingScope: "product",
+    confidence: 0.7,
+    ontologyLabel: "Category X",
+    rationale: "Mapped to admin-only Category X staging shell for deprecated product releases hub."
+  },
+  "/categories/reported-posts": {
+    productId: "category-x",
+    moduleId: "unassigned-repository",
+    branchId: "community-discussions",
+    mappingScope: "product",
+    confidence: 0.7,
+    ontologyLabel: "Category X",
+    rationale: "Mapped to admin-only Category X staging shell for reported posts hub."
+  },
+  "/categories/resources": {
+    productId: "category-x",
+    moduleId: "unassigned-repository",
+    branchId: "resources-blogs",
+    mappingScope: "product",
+    confidence: 0.7,
+    ontologyLabel: "Category X",
+    rationale: "Mapped to admin-only Category X staging shell for global resources hub."
+  },
+  "/categories/status": {
+    productId: null,
+    moduleId: null,
+    branchId: null,
+    mappingScope: "global",
+    confidence: 0.75,
+    ontologyLabel: "Global Source Health",
+    rationale: "Mapped to Maropost root shell by global/system bucket policy for status signals."
+  },
+  "/categories/trust": {
+    productId: null,
+    moduleId: null,
+    branchId: null,
+    mappingScope: "global",
+    confidence: 0.75,
+    ontologyLabel: "Global Source Health",
+    rationale: "Mapped to Maropost root shell by global/system bucket policy for trust signals."
+  },
+  "/categories/welcome": {
+    productId: null,
+    moduleId: null,
+    branchId: null,
+    mappingScope: "global",
+    confidence: 0.7,
+    ontologyLabel: "Global Evidence",
+    rationale: "Mapped to Maropost root shell by global/system bucket policy for onboarding content."
+  },
+  "/categories/training": {
+    productId: null,
+    moduleId: null,
+    branchId: "training-videos",
+    mappingScope: "global",
+    confidence: 0.7,
+    ontologyLabel: "Global Training",
+    rationale: "Mapped to Maropost root training branch by global/system bucket policy."
+  }
+};
 
 const globalPaths = new Set([
   "/categories/ideas",
@@ -108,6 +282,14 @@ const artifactText = (artifact: SourceArtifactRecord) =>
 const rawObject = (artifact: SourceArtifactRecord) =>
   artifact.raw && typeof artifact.raw === "object" ? (artifact.raw as Record<string, unknown>) : {};
 
+const pathnameFor = (url: string) => {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return "";
+  }
+};
+
 const breadcrumbsFor = (artifact: SourceArtifactRecord) => {
   const raw = rawObject(artifact);
   const breadcrumbs = Array.isArray(raw.breadcrumbs) ? raw.breadcrumbs : [];
@@ -118,6 +300,16 @@ const breadcrumbsFor = (artifact: SourceArtifactRecord) => {
       url: typeof item.url === "string" ? item.url : ""
     }))
     .filter((item) => item.name || item.url);
+};
+
+const categoryPathsFor = (artifact: SourceArtifactRecord, breadcrumbs: ReturnType<typeof breadcrumbsFor>) => {
+  const raw = rawObject(artifact);
+  const paths = [
+    pathnameFor(artifact.sourceUrl),
+    typeof raw.categoryUrl === "string" ? pathnameFor(raw.categoryUrl) : "",
+    ...breadcrumbs.map((breadcrumb) => (breadcrumb.url ? pathnameFor(breadcrumb.url) : ""))
+  ];
+  return [...new Set(paths.filter((path) => path.startsWith("/categories/")))];
 };
 
 const countMatches = (text: string, aliases: string[]) =>
@@ -223,7 +415,8 @@ const classifyOne = (artifact: SourceArtifactRecord): ArtifactMappingResult => {
   const text = artifactText(artifact);
   const breadcrumbs = breadcrumbsFor(artifact);
   const breadcrumbText = normalize(breadcrumbs.map((item) => `${item.name} ${item.url}`).join(" "));
-  const sourcePath = new URL(artifact.sourceUrl).pathname;
+  const sourcePath = pathnameFor(artifact.sourceUrl);
+  const categoryPaths = categoryPathsFor(artifact, breadcrumbs);
 
   if (artifact.sourceUrl.includes("/kb/article-archive")) {
     return result(artifact, {
@@ -251,16 +444,18 @@ const classifyOne = (artifact: SourceArtifactRecord): ArtifactMappingResult => {
     });
   }
 
-  if (categoryXPaths.has(sourcePath)) {
+  const slugRulePath = categoryPaths.find((path) => categorySlugRules[path]);
+  const slugRule = slugRulePath ? categorySlugRules[slugRulePath] : null;
+  if (slugRule) {
     return result(artifact, {
-      productId: "category-x",
-      moduleId: "unassigned-repository",
-      branchId: null,
-      mappingScope: "product",
-      mappingStatus: "needs-review",
-      mappingConfidence: 0.6,
-      ontologyPath: ["Maropost", "Category X", artifact.title],
-      rationale: "Mapped to admin-only Category X staging shell for deprecated or repurposed hub links."
+      productId: slugRule.productId,
+      moduleId: slugRule.moduleId,
+      branchId: slugRule.branchId,
+      mappingScope: slugRule.mappingScope,
+      mappingStatus: "mapped",
+      mappingConfidence: slugRule.confidence,
+      ontologyPath: ["Maropost", slugRule.ontologyLabel, ...(slugRule.branchId ? [slugRule.branchId] : []), artifact.title],
+      rationale: slugRule.rationale
     });
   }
 
