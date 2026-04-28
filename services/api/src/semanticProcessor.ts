@@ -72,6 +72,15 @@ const extractEntities = (text: string): SemanticEntity[] => {
   return unique(entities.filter((entity) => entity.value).map((entity) => JSON.stringify(entity))).map((entity) => JSON.parse(entity) as SemanticEntity);
 };
 
+export const analyzeSemanticText = (text: string, branchId: BranchId | null = null) => {
+  const lowered = text.toLowerCase();
+  const topics = unique(topicTerms.filter((rule) => hasAny(lowered, rule.terms)).map((rule) => rule.topic));
+  const roles = unique(roleRules.filter((rule) => hasAny(lowered, rule.terms)).map((rule) => rule.role));
+  const intents = unique([intentForBranch(branchId), ...topics.map((topic) => `topic:${topic}`)]);
+  const entities = extractEntities(text);
+  return { topics, roles, intents, entities };
+};
+
 const extractCandidates = (chunk: KnowledgeChunkRecord) => {
   const headingCandidates = chunk.content
     .split(/\n+/)
@@ -90,10 +99,8 @@ const extractCandidates = (chunk: KnowledgeChunkRecord) => {
 };
 
 export const buildSemanticRecord = (chunk: KnowledgeChunkRecord): ChunkSemanticRecord => {
-  const text = `${chunk.title}\n${chunk.content}\n${chunk.ontologyPath.join(" ")}`.toLowerCase();
-  const topics = topicTerms.filter((rule) => hasAny(text, rule.terms)).map((rule) => rule.topic);
-  const roles = roleRules.filter((rule) => hasAny(text, rule.terms)).map((rule) => rule.role);
-  const intents = unique([intentForBranch(chunk.branchId), ...topics.map((topic) => `topic:${topic}`)]);
+  const text = `${chunk.title}\n${chunk.content}\n${chunk.ontologyPath.join(" ")}`;
+  const { topics, roles, intents } = analyzeSemanticText(text, chunk.branchId);
   const entities = extractEntities(`${chunk.title}\n${chunk.content}`);
   const { featureCandidates, taskCandidates } = extractCandidates(chunk);
   const confidence = Math.min(0.9, 0.45 + Math.min(topics.length, 5) * 0.06 + Math.min(entities.length, 5) * 0.04 + (roles.length > 0 ? 0.08 : 0));

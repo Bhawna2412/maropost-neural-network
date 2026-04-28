@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { classifyArtifacts } from "./artifactMapper.ts";
 import { GalaxyClient } from "./galaxyClient.ts";
 import { KnowledgeRepository } from "./repository.ts";
-import type { ProductId, SourceArtifactRecord } from "../../../packages/core/src/index.ts";
+import type { BranchId, ProductId, SourceArtifactRecord, UserRole } from "../../../packages/core/src/index.ts";
 
 const port = Number.parseInt(process.env.PORT ?? "4310", 10);
 const repository = new KnowledgeRepository();
@@ -191,6 +191,8 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       200,
       await repository.searchChunks(url.searchParams.get("q") ?? "", {
         productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
+        branchId: url.searchParams.get("branchId") as BranchId | null,
+        role: url.searchParams.get("role") as UserRole | null,
         limit: Number.parseInt(url.searchParams.get("limit") ?? "10", 10)
       })
     );

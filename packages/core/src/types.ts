@@ -332,6 +332,26 @@ export interface SearchResultRecord {
   chunk: KnowledgeChunkRecord;
   score: number;
   matchedTerms: string[];
+  semantic?: {
+    topics: string[];
+    intents: string[];
+    roles: UserRole[];
+    entities: SemanticEntity[];
+    matchedTopics: string[];
+    matchedIntents: string[];
+    matchedRoles: UserRole[];
+    matchedEntities: string[];
+    featureCandidates: string[];
+    taskCandidates: string[];
+    confidence: number;
+    processorVersion: string;
+  };
+  scoreBreakdown?: {
+    text: number;
+    semantic: number;
+    ontology: number;
+    confidence: number;
+  };
 }
 
 export interface SourceCoverageRecord {

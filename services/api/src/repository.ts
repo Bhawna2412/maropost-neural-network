@@ -33,10 +33,12 @@ import type {
   SourceArtifactVersionRecord,
   ArtifactMappingResult,
   RelationshipType,
+  BranchId,
+  UserRole,
   UatEvidenceRecord
 } from "../../../packages/core/src/index.ts";
 import { buildChunksForArtifact } from "./chunker.ts";
-import { buildSemanticRecord, SEMANTIC_PROCESSOR_VERSION } from "./semanticProcessor.ts";
+import { analyzeSemanticText, buildSemanticRecord, SEMANTIC_PROCESSOR_VERSION } from "./semanticProcessor.ts";
 
 const { Pool } = pg;
 
@@ -148,6 +150,18 @@ type ChunkRow = {
   ontology_path: string[];
   ontology_spine: unknown;
   created_at: Date;
+};
+
+type SemanticSearchRow = ChunkRow & {
+  semantic_id: string | null;
+  intents: string[] | null;
+  topics: string[] | null;
+  entities: ChunkSemanticRecord["entities"] | null;
+  roles: UserRole[] | null;
+  feature_candidates: string[] | null;
+  task_candidates: string[] | null;
+  confidence: string | null;
+  processor_version: string | null;
 };
 
 export interface KnowledgeState {
@@ -1098,33 +1112,110 @@ export class KnowledgeRepository {
     };
   }
 
-  async searchChunks(query: string, filters: { productId?: ProductId | null; limit?: number } = {}): Promise<SearchResultRecord[]> {
+  async searchChunks(
+    query: string,
+    filters: { productId?: ProductId | null; branchId?: BranchId | null; role?: UserRole | null; limit?: number } = {}
+  ): Promise<SearchResultRecord[]> {
     if (!this.pool) {
       return [];
     }
 
+    await this.initialize();
     const terms = query
       .toLowerCase()
       .split(/[^a-z0-9]+/)
       .map((term) => term.trim())
       .filter((term) => term.length >= 2)
-      .slice(0, 8);
+      .filter((term) => !["the", "and", "for", "with", "how", "what", "where", "when", "does", "can"].includes(term))
+      .slice(0, 12);
+    const querySemantics = analyzeSemanticText(query, filters.branchId ?? null);
+    const queryRoles = filters.role ? [...new Set([...querySemantics.roles, filters.role])] : querySemantics.roles;
 
-    if (terms.length === 0) {
+    if (terms.length === 0 && querySemantics.topics.length === 0 && queryRoles.length === 0) {
       return [];
     }
 
-    const chunks = await this.getChunks({ productId: filters.productId, limit: 100 });
-    return chunks
-      .map((chunk) => {
+    const conditions: string[] = [];
+    const values: unknown[] = [SEMANTIC_PROCESSOR_VERSION];
+    if (filters.productId) {
+      values.push(filters.productId);
+      conditions.push(`c.product_id = $${values.length}`);
+    }
+    if (filters.branchId) {
+      values.push(filters.branchId);
+      conditions.push(`c.branch_id = $${values.length}`);
+    }
+    const where = conditions.length > 0 ? `where ${conditions.join(" and ")}` : "";
+    const result = await this.pool.query<SemanticSearchRow>(
+      `select c.id, c.artifact_id, c.product_id, c.module_id, c.branch_id, c.chunk_index, c.title, c.content,
+        c.token_estimate, c.evidence_id, c.source_url, c.ontology_path, c.ontology_spine, c.created_at,
+        s.id as semantic_id, s.intents, s.topics, s.entities, s.roles, s.feature_candidates, s.task_candidates,
+        s.confidence, s.processor_version
+       from artifact_chunks c
+       left join chunk_semantics s on s.chunk_id = c.id and s.processor_version = $1
+       ${where}
+       order by c.created_at desc, c.title asc, c.chunk_index asc
+       limit 2000`,
+      values
+    );
+    const rows = await Promise.all(result.rows.map(async (row) => ({ row, chunk: await this.chunkFromRow(row) })));
+
+    return rows
+      .map(({ row, chunk }) => {
         const haystack = `${chunk.title} ${chunk.content} ${chunk.ontologyPath.join(" ")}`.toLowerCase();
         const matchedTerms = terms.filter((term) => haystack.includes(term));
         const titleHits = matchedTerms.filter((term) => chunk.title.toLowerCase().includes(term)).length;
         const pathHits = matchedTerms.filter((term) => chunk.ontologyPath.join(" ").toLowerCase().includes(term)).length;
+        const semanticTopics = row.topics ?? [];
+        const semanticIntents = row.intents ?? [];
+        const semanticRoles = row.roles ?? [];
+        const semanticEntities = row.entities ?? [];
+        const featureCandidates = row.feature_candidates ?? [];
+        const taskCandidates = row.task_candidates ?? [];
+        const matchedTopics = semanticTopics.filter((topic) => querySemantics.topics.includes(topic));
+        const matchedIntents = semanticIntents.filter((intent) => querySemantics.intents.includes(intent));
+        const matchedRoles = semanticRoles.filter((role) => queryRoles.includes(role));
+        const entityTerms = querySemantics.entities.map((entity) => entity.value.toLowerCase());
+        const matchedEntities = semanticEntities
+          .map((entity) => entity.value)
+          .filter((value) => entityTerms.some((term) => value.toLowerCase().includes(term)) || terms.some((term) => value.toLowerCase().includes(term)));
+        const candidateHaystack = [...featureCandidates, ...taskCandidates].join(" ").toLowerCase();
+        const candidateHits = terms.filter((term) => candidateHaystack.includes(term)).length;
+        const textScore = matchedTerms.length + titleHits * 1.5 + pathHits * 0.75;
+        const semanticScore =
+          matchedTopics.length * 1.8 +
+          matchedIntents.length * 1.1 +
+          matchedRoles.length * 1.4 +
+          matchedEntities.length * 1.25 +
+          candidateHits * 0.8;
+        const ontologyScore = (filters.productId && chunk.productId === filters.productId ? 1 : 0) + (filters.branchId && chunk.branchId === filters.branchId ? 0.75 : 0);
+        const confidenceScore = Number(row.confidence ?? 0) * 0.6;
         return {
           chunk,
-          score: matchedTerms.length + titleHits * 1.5 + pathHits * 0.75,
-          matchedTerms
+          score: Number((textScore + semanticScore + ontologyScore + confidenceScore).toFixed(4)),
+          matchedTerms,
+          semantic: row.semantic_id
+            ? {
+                topics: semanticTopics,
+                intents: semanticIntents,
+                roles: semanticRoles,
+                entities: semanticEntities,
+                matchedTopics,
+                matchedIntents,
+                matchedRoles,
+                matchedEntities,
+                featureCandidates,
+                taskCandidates,
+                confidence: Number(row.confidence ?? 0),
+                processorVersion: row.processor_version ?? SEMANTIC_PROCESSOR_VERSION
+              }
+            : undefined,
+          scoreBreakdown: {
+            text: Number(textScore.toFixed(4)),
+            semantic: Number(semanticScore.toFixed(4)),
+            ontology: Number(ontologyScore.toFixed(4)),
+            confidence: Number(confidenceScore.toFixed(4))
+          }
         };
       })
       .filter((result) => result.score > 0)
