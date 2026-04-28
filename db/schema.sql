@@ -31,8 +31,17 @@ create table if not exists product_modules (
   module_key text not null,
   label text not null,
   description text not null,
+  feature_count integer not null default 0,
+  task_count integer not null default 0,
+  evidence_count integer not null default 0,
+  open_signals integer not null default 0,
   unique (product_id, module_key)
 );
+
+alter table product_modules add column if not exists feature_count integer not null default 0;
+alter table product_modules add column if not exists task_count integer not null default 0;
+alter table product_modules add column if not exists evidence_count integer not null default 0;
+alter table product_modules add column if not exists open_signals integer not null default 0;
 
 create table if not exists knowledge_nodes (
   id text primary key,
@@ -120,8 +129,51 @@ create table if not exists knowledge_quality_signals (
   created_at timestamptz not null default now()
 );
 
+create table if not exists connector_configs (
+  id text primary key,
+  source_family text not null,
+  label text not null,
+  base_url text not null,
+  auth_type text not null,
+  state text not null check (state in ('draft', 'enabled', 'paused', 'failed')),
+  enabled boolean not null default false,
+  product_ids text[] not null default array[]::text[],
+  schedule text not null,
+  last_run_at timestamptz,
+  last_status text not null default 'never-run' check (last_status in ('never-run', 'success', 'warning', 'failed')),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists ingestion_runs (
+  id text primary key,
+  connector_id text not null references connector_configs(id),
+  status text not null check (status in ('running', 'success', 'warning', 'failed')),
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  discovered_count integer not null default 0,
+  stored_count integer not null default 0,
+  error text
+);
+
+create table if not exists source_artifacts (
+  id text primary key,
+  connector_id text not null references connector_configs(id),
+  source_family text not null,
+  product_id text references products(id),
+  source_url text not null,
+  title text not null,
+  artifact_type text not null,
+  raw jsonb not null default '{}'::jsonb,
+  discovered_at timestamptz not null default now(),
+  last_fetched_at timestamptz not null default now(),
+  unique (connector_id, source_url)
+);
+
 create index if not exists relationship_records_from_idx on relationship_records(from_node_id);
 create index if not exists relationship_records_to_idx on relationship_records(to_node_id);
 create index if not exists evidence_records_product_idx on evidence_records(product_id);
 create index if not exists evidence_records_source_family_idx on evidence_records(source_family);
 create index if not exists quality_signals_product_idx on knowledge_quality_signals(product_id);
+create index if not exists source_artifacts_product_idx on source_artifacts(product_id);
+create index if not exists source_artifacts_connector_idx on source_artifacts(connector_id);
+create index if not exists ingestion_runs_connector_idx on ingestion_runs(connector_id);

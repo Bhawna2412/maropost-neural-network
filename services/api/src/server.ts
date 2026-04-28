@@ -1,36 +1,36 @@
 import { createServer } from "node:http";
-import {
-  apiEndpointRegistry,
-  galaxyRoot,
-  managedConfigs,
-  products,
-  qualitySignals,
-  stackedApps,
-  uatEvidence
-} from "../../../packages/core/src/index.ts";
+import { GalaxyClient } from "./galaxyClient.ts";
+import { KnowledgeRepository } from "./repository.ts";
 
 const port = Number.parseInt(process.env.PORT ?? "4310", 10);
+const repository = new KnowledgeRepository();
+const galaxyClient = new GalaxyClient();
 
 const sendJson = (response: import("node:http").ServerResponse, status: number, payload: unknown) => {
   response.writeHead(status, {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "content-type, authorization",
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Content-Type": "application/json; charset=utf-8"
   });
   response.end(JSON.stringify(payload, null, 2));
 };
 
-const productSummary = () => ({
-  galaxyRoot,
-  productCount: products.length,
-  branchCount: products.reduce((sum, product) => sum + product.branches.length, 0),
-  moduleCount: products.reduce((sum, product) => sum + product.modules.length, 0),
-  uatEvidenceCount: uatEvidence.length,
-  qualitySignalCount: qualitySignals.length
-});
+const productSummary = async () => {
+  const state = await repository.getState();
+  return {
+    galaxyRoot: state.galaxyRoot,
+    storageMode: state.storageMode,
+    productCount: state.products.length,
+    branchCount: state.products.reduce((sum, product) => sum + product.branches.length, 0),
+    moduleCount: state.products.reduce((sum, product) => sum + product.modules.length, 0),
+    uatEvidenceCount: state.uatEvidence.length,
+    qualitySignalCount: state.qualitySignals.length,
+    connectorCount: state.connectorConfigs.length
+  };
+};
 
-const server = createServer((request, response) => {
+const handleRequest = async (request: import("node:http").IncomingMessage, response: import("node:http").ServerResponse) => {
   if (!request.url || !request.method) {
     sendJson(response, 400, { error: "Bad request" });
     return;
@@ -41,47 +41,48 @@ const server = createServer((request, response) => {
     return;
   }
 
-  if (request.method !== "GET") {
-    sendJson(response, 405, { error: "Method not allowed" });
-    return;
-  }
-
   const url = new URL(request.url, `http://${request.headers.host ?? "127.0.0.1"}`);
   const path = url.pathname.replace(/\/$/, "") || "/";
+  const state = await repository.getState();
 
-  if (path === "/health") {
-    sendJson(response, 200, { status: "ok", service: "maropost-neural-network-api", ...productSummary() });
+  if (path === "/health" && request.method === "GET") {
+    sendJson(response, 200, { status: "ok", service: "maropost-neural-network-api", ...(await productSummary()) });
     return;
   }
 
-  if (path === "/api/overview") {
-    sendJson(response, 200, productSummary());
+  if (path === "/api/overview" && request.method === "GET") {
+    sendJson(response, 200, await productSummary());
     return;
   }
 
-  if (path === "/api/products") {
-    sendJson(response, 200, products);
+  if (path === "/api/bootstrap" && request.method === "GET") {
+    sendJson(response, 200, state);
+    return;
+  }
+
+  if (path === "/api/products" && request.method === "GET") {
+    sendJson(response, 200, state.products);
     return;
   }
 
   const productMatch = path.match(/^\/api\/products\/([^/]+)$/);
-  if (productMatch) {
-    const product = products.find((item) => item.id === productMatch[1]);
+  if (productMatch && request.method === "GET") {
+    const product = state.products.find((item) => item.id === productMatch[1]);
     sendJson(response, product ? 200 : 404, product ?? { error: "Product not found" });
     return;
   }
 
-  if (path === "/api/branches") {
+  if (path === "/api/branches" && request.method === "GET") {
     sendJson(
       response,
       200,
-      products.flatMap((product) =>
+      state.products.flatMap((product) =>
         product.branches.map((branch) => ({
           ...branch,
           productId: product.id,
           productLabel: product.label,
           resolvedHubUrl: branch.hubUrlPattern.startsWith("/")
-            ? `${galaxyRoot.replace(/\/$/, "")}${branch.hubUrlPattern}`
+            ? `${state.galaxyRoot.replace(/\/$/, "")}${branch.hubUrlPattern}`
             : branch.hubUrlPattern
         }))
       )
@@ -89,32 +90,68 @@ const server = createServer((request, response) => {
     return;
   }
 
-  if (path === "/api/evidence/uat") {
-    sendJson(response, 200, uatEvidence);
+  if (path === "/api/evidence/uat" && request.method === "GET") {
+    sendJson(response, 200, state.uatEvidence);
     return;
   }
 
-  if (path === "/api/quality-signals") {
-    sendJson(response, 200, qualitySignals);
+  if (path === "/api/quality-signals" && request.method === "GET") {
+    sendJson(response, 200, state.qualitySignals);
     return;
   }
 
-  if (path === "/api/endpoints") {
-    sendJson(response, 200, apiEndpointRegistry);
+  if (path === "/api/endpoints" && request.method === "GET") {
+    sendJson(response, 200, state.apiEndpointRegistry);
     return;
   }
 
-  if (path === "/api/config") {
-    sendJson(response, 200, managedConfigs);
+  if (path === "/api/config" && request.method === "GET") {
+    sendJson(response, 200, state.managedConfigs);
     return;
   }
 
-  if (path === "/api/stacked-apps") {
-    sendJson(response, 200, stackedApps);
+  if (path === "/api/connectors" && request.method === "GET") {
+    sendJson(response, 200, state.connectorConfigs);
+    return;
+  }
+
+  if (path === "/api/stacked-apps" && request.method === "GET") {
+    sendJson(response, 200, state.stackedApps);
+    return;
+  }
+
+  const ingestionMatch = path.match(/^\/api\/ingestion\/connectors\/([^/]+)\/discover$/);
+  if (ingestionMatch && request.method === "POST") {
+    const connector = state.connectorConfigs.find((config) => config.id === ingestionMatch[1]);
+    if (!connector) {
+      sendJson(response, 404, { error: "Connector not found" });
+      return;
+    }
+
+    const run = await repository.createIngestionRun(connector.id);
+    try {
+      const artifacts = await galaxyClient.discover(connector);
+      run.discoveredCount = artifacts.length;
+      run.storedCount = await repository.storeSourceArtifacts(artifacts);
+      run.status = artifacts.length > 0 ? "success" : "warning";
+      run.finishedAt = new Date().toISOString();
+      sendJson(response, 200, { run: await repository.finishIngestionRun(run), artifacts });
+    } catch (error) {
+      run.status = "failed";
+      run.finishedAt = new Date().toISOString();
+      run.error = error instanceof Error ? error.message : "Unknown ingestion error";
+      sendJson(response, 502, { run: await repository.finishIngestionRun(run), error: run.error });
+    }
     return;
   }
 
   sendJson(response, 404, { error: "Route not found", path });
+};
+
+const server = createServer((request, response) => {
+  handleRequest(request, response).catch((error: unknown) => {
+    sendJson(response, 500, { error: error instanceof Error ? error.message : "Internal server error" });
+  });
 });
 
 server.listen(port, "127.0.0.1", () => {

@@ -180,3 +180,41 @@ export interface KnowledgeQualitySignal {
   sourceCount: number;
   createdAt: string;
 }
+
+export interface ConnectorConfigRecord {
+  id: string;
+  sourceFamily: SourceFamily;
+  label: string;
+  baseUrl: string;
+  authType: "bearer" | "public" | "credentials" | "unknown";
+  state: "draft" | "enabled" | "paused" | "failed";
+  enabled: boolean;
+  productIds: ProductId[];
+  schedule: string;
+  lastRunAt: string | null;
+  lastStatus: "never-run" | "success" | "warning" | "failed";
+}
+
+export interface IngestionRunRecord {
+  id: string;
+  connectorId: string;
+  status: "running" | "success" | "warning" | "failed";
+  startedAt: string;
+  finishedAt: string | null;
+  discoveredCount: number;
+  storedCount: number;
+  error: string | null;
+}
+
+export interface SourceArtifactRecord {
+  id: string;
+  connectorId: string;
+  sourceFamily: SourceFamily;
+  productId: ProductId | null;
+  sourceUrl: string;
+  title: string;
+  artifactType: "category" | "knowledge-base" | "article" | "discussion" | "media" | "api-response" | "unknown";
+  raw: unknown;
+  discoveredAt: string;
+  lastFetchedAt: string;
+}

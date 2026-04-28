@@ -173,6 +173,24 @@ h2 {
   line-height: 1.6;
 }
 
+.runtime-strip {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.runtime-strip span {
+  min-height: 28px;
+  padding: 6px 9px;
+  color: var(--accent);
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .hero-actions {
   display: flex;
   gap: 10px;

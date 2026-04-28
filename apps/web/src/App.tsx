@@ -16,33 +16,103 @@ import {
   Sparkles,
   TestTubeDiagonal
 } from "lucide-react";
-import { useMemo, useState } from "react";
-import { apiEndpointRegistry, galaxyRoot, managedConfigs, products, qualitySignals, uatEvidence } from "./data/knowledgeSeed";
+import { useEffect, useMemo, useState } from "react";
+import {
+  apiEndpointRegistry,
+  connectorConfigs,
+  galaxyRoot,
+  managedConfigs,
+  products,
+  qualitySignals,
+  stackedApps,
+  uatEvidence
+} from "./data/knowledgeSeed";
 import { ProductCard } from "./components/ProductCard";
 import { MetricTile } from "./components/MetricTile";
 import { Panel } from "./components/Panel";
-import type { MaropostProduct, ProductId } from "@maropost/core";
+import type {
+  ApiEndpointRegistryEntry,
+  ConnectorConfigRecord,
+  KnowledgeQualitySignal,
+  ManagedConfigRecord,
+  MaropostProduct,
+  ProductId,
+  UatEvidenceRecord
+} from "@maropost/core";
 
-const totalBranches = products.reduce((sum, product) => sum + product.branches.length, 0);
-const totalModules = products.reduce((sum, product) => sum + product.modules.length, 0);
-const totalEvidence = products.reduce(
-  (sum, product) => sum + product.modules.reduce((moduleSum, module) => moduleSum + module.evidenceCount, 0),
-  0
-);
-const totalSignals = products.reduce(
-  (sum, product) => sum + product.modules.reduce((moduleSum, module) => moduleSum + module.openSignals, 0),
-  0
-);
+interface AppData {
+  galaxyRoot: string;
+  products: MaropostProduct[];
+  uatEvidence: UatEvidenceRecord[];
+  qualitySignals: KnowledgeQualitySignal[];
+  apiEndpointRegistry: ApiEndpointRegistryEntry[];
+  managedConfigs: ManagedConfigRecord[];
+  connectorConfigs: ConnectorConfigRecord[];
+  stackedApps: typeof stackedApps;
+  storageMode: "seed" | "postgres";
+}
+
+const seedData: AppData = {
+  galaxyRoot,
+  products,
+  uatEvidence,
+  qualitySignals,
+  apiEndpointRegistry,
+  managedConfigs,
+  connectorConfigs,
+  stackedApps,
+  storageMode: "seed"
+};
+
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://127.0.0.1:4310";
 
 export function App() {
+  const [data, setData] = useState<AppData>(seedData);
   const [selectedProductId, setSelectedProductId] = useState<ProductId>("retail-express");
-  const selectedProduct = products.find((product) => product.id === selectedProductId) ?? products[0];
+  const [apiStatus, setApiStatus] = useState<"loading" | "connected" | "fallback">("loading");
+  const selectedProduct = data.products.find((product) => product.id === selectedProductId) ?? data.products[0];
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${apiBaseUrl}/api/bootstrap`, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`API returned ${response.status}`);
+        }
+        return response.json() as Promise<AppData>;
+      })
+      .then((payload) => {
+        setData(payload);
+        setApiStatus("connected");
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        setApiStatus("fallback");
+      });
+    return () => controller.abort();
+  }, []);
+
+  const totals = useMemo(() => {
+    const totalBranches = data.products.reduce((sum, product) => sum + product.branches.length, 0);
+    const totalModules = data.products.reduce((sum, product) => sum + product.modules.length, 0);
+    const totalEvidence = data.products.reduce(
+      (sum, product) => sum + product.modules.reduce((moduleSum, module) => moduleSum + module.evidenceCount, 0),
+      0
+    );
+    const totalSignals = data.products.reduce(
+      (sum, product) => sum + product.modules.reduce((moduleSum, module) => moduleSum + module.openSignals, 0),
+      0
+    );
+    return { totalBranches, totalModules, totalEvidence, totalSignals };
+  }, [data.products]);
 
   const selectedContext = useMemo(() => {
-    const signals = qualitySignals.filter((signal) => signal.productId === selectedProduct.id);
-    const evidence = uatEvidence.filter((record) => record.productId === selectedProduct.id);
+    const signals = data.qualitySignals.filter((signal) => signal.productId === selectedProduct.id);
+    const evidence = data.uatEvidence.filter((record) => record.productId === selectedProduct.id);
     return { signals, evidence };
-  }, [selectedProduct]);
+  }, [data.qualitySignals, data.uatEvidence, selectedProduct]);
 
   return (
     <main className="app-shell">
@@ -90,11 +160,15 @@ export function App() {
         <section className="hero-band" id="overview">
           <div>
             <p className="eyebrow">Galaxy root</p>
-            <h2>{galaxyRoot}</h2>
+            <h2>{data.galaxyRoot}</h2>
             <p>
               Core knowledge substrate for products, branches, modules, features, tasks, evidence, UAT observations,
               source relationships, and future stacked applications.
             </p>
+            <div className="runtime-strip">
+              <span>{apiStatus === "connected" ? "API connected" : apiStatus === "loading" ? "Connecting to API" : "Seed fallback"}</span>
+              <span>{data.storageMode} storage</span>
+            </div>
           </div>
           <div className="hero-actions">
             <button type="button">
@@ -109,14 +183,14 @@ export function App() {
         </section>
 
         <section className="metric-grid" aria-label="Platform metrics">
-          <MetricTile icon={Boxes} label="Products" value={products.length.toString()} detail="Seeded primary clouds" />
-          <MetricTile icon={GitBranch} label="Branches" value={totalBranches.toString()} detail="Universal source branches" />
-          <MetricTile icon={Database} label="Evidence" value={totalEvidence.toString()} detail="Module-level seed count" />
-          <MetricTile icon={Activity} label="Signals" value={totalSignals.toString()} detail="Knowledge quality candidates" />
+          <MetricTile icon={Boxes} label="Products" value={data.products.length.toString()} detail="Primary clouds" />
+          <MetricTile icon={GitBranch} label="Branches" value={totals.totalBranches.toString()} detail="Universal source branches" />
+          <MetricTile icon={Database} label="Evidence" value={totals.totalEvidence.toString()} detail="Module-level refs" />
+          <MetricTile icon={Activity} label="Signals" value={totals.totalSignals.toString()} detail="Knowledge quality candidates" />
         </section>
 
         <section className="product-grid" aria-label="Products">
-          {products.map((product) => (
+          {data.products.map((product) => (
             <ProductCard
               key={product.id}
               product={product}
@@ -131,7 +205,7 @@ export function App() {
         <section className="two-column">
           <Panel id="evidence" title="UAT Evidence Core" icon={TestTubeDiagonal}>
             <div className="record-list">
-              {uatEvidence.map((record) => (
+              {data.uatEvidence.map((record) => (
                 <article className="record-row" key={record.id}>
                   <div>
                     <strong>{record.feature}</strong>
@@ -149,7 +223,7 @@ export function App() {
 
           <Panel title="Knowledge Quality Signals" icon={FileSearch}>
             <div className="record-list">
-              {qualitySignals.map((signal) => (
+              {data.qualitySignals.map((signal) => (
                 <article className="record-row" key={signal.id}>
                   <div>
                     <strong>{signal.label}</strong>
@@ -165,7 +239,7 @@ export function App() {
         <section className="two-column">
           <Panel id="admin" title="Admin-Managed Configuration" icon={Settings2}>
             <div className="config-grid">
-              {managedConfigs.map((config) => (
+              {data.managedConfigs.map((config) => (
                 <article className="config-card" key={config.id}>
                   <span>{config.area.replaceAll("-", " ")}</span>
                   <strong>{config.label}</strong>
@@ -179,13 +253,47 @@ export function App() {
 
           <Panel title="Vanilla API v2 Registry" icon={Braces}>
             <div className="endpoint-list">
-              {apiEndpointRegistry.map((endpoint) => (
+              {data.apiEndpointRegistry.map((endpoint) => (
                 <article className="endpoint-row" key={endpoint.id}>
                   <code>{endpoint.method}</code>
                   <span>{endpoint.path}</span>
                   <small>{endpoint.group}</small>
                 </article>
               ))}
+            </div>
+          </Panel>
+        </section>
+
+        <section className="two-column">
+          <Panel title="Connector Runtime" icon={Database}>
+            <div className="record-list">
+              {data.connectorConfigs.map((connector) => (
+                <article className="record-row" key={connector.id}>
+                  <div>
+                    <strong>{connector.label}</strong>
+                    <span>{connector.baseUrl}</span>
+                  </div>
+                  <div className="record-meta">
+                    <span>{connector.state}</span>
+                    <span>{connector.lastStatus}</span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </Panel>
+
+          <Panel title="Live Integration Boundary" icon={Link2}>
+            <div className="config-grid">
+              <article className="config-card">
+                <span>bootstrap</span>
+                <strong>{apiBaseUrl}/api/bootstrap</strong>
+                <small>UI reads this endpoint before falling back to seeds.</small>
+              </article>
+              <article className="config-card">
+                <span>ingestion</span>
+                <strong>POST /api/ingestion/connectors/:id/discover</strong>
+                <small>Requires GALAXY_BEARER_TOKEN for live Galaxy discovery.</small>
+              </article>
             </div>
           </Panel>
         </section>
@@ -235,8 +343,8 @@ export function App() {
 
 interface ProductDetailProps {
   product: MaropostProduct;
-  evidence: typeof uatEvidence;
-  signals: typeof qualitySignals;
+  evidence: UatEvidenceRecord[];
+  signals: KnowledgeQualitySignal[];
 }
 
 function ProductDetail({ product, evidence, signals }: ProductDetailProps) {

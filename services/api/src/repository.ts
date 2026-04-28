@@ -1,0 +1,405 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import pg from "pg";
+import {
+  apiEndpointRegistry,
+  connectorConfigs,
+  galaxyRoot,
+  managedConfigs,
+  products,
+  qualitySignals,
+  stackedApps,
+  uatEvidence
+} from "../../../packages/core/src/index.ts";
+import type {
+  ApiEndpointRegistryEntry,
+  ConnectorConfigRecord,
+  IngestionRunRecord,
+  KnowledgeQualitySignal,
+  ManagedConfigRecord,
+  MaropostProduct,
+  ProductId,
+  SourceArtifactRecord,
+  UatEvidenceRecord
+} from "../../../packages/core/src/index.ts";
+
+const { Pool } = pg;
+
+export interface KnowledgeState {
+  galaxyRoot: string;
+  products: MaropostProduct[];
+  uatEvidence: UatEvidenceRecord[];
+  qualitySignals: KnowledgeQualitySignal[];
+  apiEndpointRegistry: ApiEndpointRegistryEntry[];
+  managedConfigs: ManagedConfigRecord[];
+  connectorConfigs: ConnectorConfigRecord[];
+  stackedApps: typeof stackedApps;
+  storageMode: "seed" | "postgres";
+}
+
+export class KnowledgeRepository {
+  private readonly pool: pg.Pool | null;
+  private initialized = false;
+
+  constructor(databaseUrl = process.env.DATABASE_URL) {
+    this.pool = databaseUrl ? new Pool({ connectionString: databaseUrl }) : null;
+  }
+
+  get storageMode() {
+    return this.pool ? "postgres" : "seed";
+  }
+
+  async initialize() {
+    if (!this.pool || this.initialized) {
+      return;
+    }
+
+    const schema = await readFile(resolve(process.cwd(), "db/schema.sql"), "utf8");
+    await this.pool.query(schema);
+    await this.seedFoundation();
+    this.initialized = true;
+  }
+
+  async getState(): Promise<KnowledgeState> {
+    await this.initialize();
+    if (!this.pool) {
+      return {
+        galaxyRoot,
+        products,
+        uatEvidence,
+        qualitySignals,
+        apiEndpointRegistry,
+        managedConfigs,
+        connectorConfigs,
+        stackedApps,
+        storageMode: "seed"
+      };
+    }
+
+    return {
+      galaxyRoot,
+      products: await this.getProducts(),
+      uatEvidence,
+      qualitySignals: await this.getQualitySignals(),
+      apiEndpointRegistry,
+      managedConfigs,
+      connectorConfigs: await this.getConnectorConfigs(),
+      stackedApps,
+      storageMode: "postgres"
+    };
+  }
+
+  async getProducts(): Promise<MaropostProduct[]> {
+    if (!this.pool) {
+      return products;
+    }
+
+    const productRows = await this.pool.query<{
+      id: ProductId;
+      label: string;
+      galaxy_hub_url: string;
+      description: string;
+      status: MaropostProduct["status"];
+    }>("select id, label, galaxy_hub_url, description, status from products order by label");
+
+    const branchRows = await this.pool.query<{
+      product_id: ProductId;
+      branch_key: MaropostProduct["branches"][number]["id"];
+      label: string;
+      source_family: MaropostProduct["branches"][number]["sourceFamily"];
+      evidence_tier: MaropostProduct["branches"][number]["evidenceTier"];
+      purpose: string;
+      hub_url_pattern: string;
+      configured: boolean;
+      health: MaropostProduct["branches"][number]["health"];
+      discovered_count: number | null;
+    }>(
+      "select product_id, branch_key, label, source_family, evidence_tier, purpose, hub_url_pattern, configured, health, 0 as discovered_count from product_branches order by label"
+    );
+
+    const moduleRows = await this.pool.query<{
+      product_id: ProductId;
+      module_key: string;
+      label: string;
+      description: string;
+      feature_count: number;
+      task_count: number;
+      evidence_count: number;
+      open_signals: number;
+    }>(
+      "select product_id, module_key, label, description, feature_count, task_count, evidence_count, open_signals from product_modules order by label"
+    );
+
+    return productRows.rows.map((product) => ({
+      id: product.id,
+      label: product.label,
+      galaxyHubUrl: product.galaxy_hub_url,
+      description: product.description,
+      status: product.status,
+      branches: branchRows.rows
+        .filter((branch) => branch.product_id === product.id)
+        .map((branch) => ({
+          id: branch.branch_key,
+          label: branch.label,
+          sourceFamily: branch.source_family,
+          evidenceTier: branch.evidence_tier,
+          purpose: branch.purpose,
+          hubUrlPattern: branch.hub_url_pattern,
+          configured: branch.configured,
+          discoveredCount: branch.discovered_count ?? 0,
+          health: branch.health
+        })),
+      modules: moduleRows.rows
+        .filter((module) => module.product_id === product.id)
+        .map((module) => ({
+          id: module.module_key,
+          label: module.label,
+          description: module.description,
+          featureCount: module.feature_count,
+          taskCount: module.task_count,
+          evidenceCount: module.evidence_count,
+          openSignals: module.open_signals
+        }))
+    }));
+  }
+
+  async getConnectorConfigs(): Promise<ConnectorConfigRecord[]> {
+    if (!this.pool) {
+      return connectorConfigs;
+    }
+
+    const result = await this.pool.query<{
+      id: string;
+      source_family: ConnectorConfigRecord["sourceFamily"];
+      label: string;
+      base_url: string;
+      auth_type: ConnectorConfigRecord["authType"];
+      state: ConnectorConfigRecord["state"];
+      enabled: boolean;
+      product_ids: ProductId[];
+      schedule: string;
+      last_run_at: Date | null;
+      last_status: ConnectorConfigRecord["lastStatus"];
+    }>(
+      "select id, source_family, label, base_url, auth_type, state, enabled, product_ids, schedule, last_run_at, last_status from connector_configs order by label"
+    );
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      sourceFamily: row.source_family,
+      label: row.label,
+      baseUrl: row.base_url,
+      authType: row.auth_type,
+      state: row.state,
+      enabled: row.enabled,
+      productIds: row.product_ids,
+      schedule: row.schedule,
+      lastRunAt: row.last_run_at?.toISOString() ?? null,
+      lastStatus: row.last_status
+    }));
+  }
+
+  async getQualitySignals(): Promise<KnowledgeQualitySignal[]> {
+    if (!this.pool) {
+      return qualitySignals;
+    }
+
+    const result = await this.pool.query<{
+      id: string;
+      label: string;
+      product_id: ProductId;
+      module_id: string;
+      signal_type: KnowledgeQualitySignal["type"];
+      severity: KnowledgeQualitySignal["severity"];
+      source_count: number;
+      created_at: Date;
+    }>(
+      "select id, label, product_id, module_id, signal_type, severity, source_count, created_at from knowledge_quality_signals order by created_at desc"
+    );
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      label: row.label,
+      productId: row.product_id,
+      moduleId: row.module_id.replace(`${row.product_id}-`, ""),
+      type: row.signal_type,
+      severity: row.severity,
+      sourceCount: row.source_count,
+      createdAt: row.created_at.toISOString().slice(0, 10)
+    }));
+  }
+
+  async createIngestionRun(connectorId: string): Promise<IngestionRunRecord> {
+    const run: IngestionRunRecord = {
+      id: `run-${Date.now()}`,
+      connectorId,
+      status: "running",
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      discoveredCount: 0,
+      storedCount: 0,
+      error: null
+    };
+
+    if (this.pool) {
+      await this.initialize();
+      await this.pool.query(
+        "insert into ingestion_runs (id, connector_id, status, started_at) values ($1, $2, $3, $4)",
+        [run.id, run.connectorId, run.status, run.startedAt]
+      );
+    }
+
+    return run;
+  }
+
+  async finishIngestionRun(run: IngestionRunRecord) {
+    if (!this.pool) {
+      return run;
+    }
+
+    await this.pool.query(
+      "update ingestion_runs set status = $2, finished_at = $3, discovered_count = $4, stored_count = $5, error = $6 where id = $1",
+      [run.id, run.status, run.finishedAt, run.discoveredCount, run.storedCount, run.error]
+    );
+    await this.pool.query(
+      "update connector_configs set last_run_at = $2, last_status = $3, updated_at = now() where id = $1",
+      [run.connectorId, run.finishedAt, run.status]
+    );
+    return run;
+  }
+
+  async storeSourceArtifacts(artifacts: SourceArtifactRecord[]) {
+    if (!this.pool || artifacts.length === 0) {
+      return 0;
+    }
+
+    for (const artifact of artifacts) {
+      await this.pool.query(
+        `insert into source_artifacts (
+          id, connector_id, source_family, product_id, source_url, title, artifact_type, raw, discovered_at, last_fetched_at
+        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        on conflict (connector_id, source_url) do update set
+          title = excluded.title,
+          raw = excluded.raw,
+          artifact_type = excluded.artifact_type,
+          last_fetched_at = excluded.last_fetched_at`,
+        [
+          artifact.id,
+          artifact.connectorId,
+          artifact.sourceFamily,
+          artifact.productId,
+          artifact.sourceUrl,
+          artifact.title,
+          artifact.artifactType,
+          JSON.stringify(artifact.raw),
+          artifact.discoveredAt,
+          artifact.lastFetchedAt
+        ]
+      );
+    }
+    return artifacts.length;
+  }
+
+  private async seedFoundation() {
+    if (!this.pool) {
+      return;
+    }
+
+    for (const product of products) {
+      await this.pool.query(
+        `insert into products (id, label, galaxy_hub_url, description, status)
+         values ($1, $2, $3, $4, $5)
+         on conflict (id) do update set label = excluded.label, galaxy_hub_url = excluded.galaxy_hub_url,
+         description = excluded.description, status = excluded.status, updated_at = now()`,
+        [product.id, product.label, product.galaxyHubUrl, product.description, product.status]
+      );
+
+      for (const branch of product.branches) {
+        await this.pool.query(
+          `insert into product_branches (
+            id, product_id, branch_key, label, source_family, evidence_tier, purpose, hub_url_pattern, configured, health
+          ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          on conflict (product_id, branch_key) do update set label = excluded.label, source_family = excluded.source_family,
+          evidence_tier = excluded.evidence_tier, purpose = excluded.purpose, hub_url_pattern = excluded.hub_url_pattern,
+          configured = excluded.configured, health = excluded.health`,
+          [
+            `${product.id}-${branch.id}`,
+            product.id,
+            branch.id,
+            branch.label,
+            branch.sourceFamily,
+            branch.evidenceTier,
+            branch.purpose,
+            branch.hubUrlPattern,
+            branch.configured,
+            branch.health
+          ]
+        );
+      }
+
+      for (const module of product.modules) {
+        await this.pool.query(
+          `insert into product_modules (
+            id, product_id, module_key, label, description, feature_count, task_count, evidence_count, open_signals
+          ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          on conflict (product_id, module_key) do update set label = excluded.label, description = excluded.description,
+          feature_count = excluded.feature_count, task_count = excluded.task_count, evidence_count = excluded.evidence_count,
+          open_signals = excluded.open_signals`,
+          [
+            `${product.id}-${module.id}`,
+            product.id,
+            module.id,
+            module.label,
+            module.description,
+            module.featureCount,
+            module.taskCount,
+            module.evidenceCount,
+            module.openSignals
+          ]
+        );
+      }
+    }
+
+    for (const config of connectorConfigs) {
+      await this.pool.query(
+        `insert into connector_configs (
+          id, source_family, label, base_url, auth_type, state, enabled, product_ids, schedule, last_run_at, last_status
+        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        on conflict (id) do update set label = excluded.label, base_url = excluded.base_url,
+        auth_type = excluded.auth_type, state = excluded.state, enabled = excluded.enabled,
+        product_ids = excluded.product_ids, schedule = excluded.schedule, updated_at = now()`,
+        [
+          config.id,
+          config.sourceFamily,
+          config.label,
+          config.baseUrl,
+          config.authType,
+          config.state,
+          config.enabled,
+          config.productIds,
+          config.schedule,
+          config.lastRunAt,
+          config.lastStatus
+        ]
+      );
+    }
+
+    for (const signal of qualitySignals) {
+      await this.pool.query(
+        `insert into knowledge_quality_signals (id, product_id, module_id, signal_type, label, severity, source_count, created_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)
+         on conflict (id) do update set label = excluded.label, severity = excluded.severity, source_count = excluded.source_count`,
+        [
+          signal.id,
+          signal.productId,
+          `${signal.productId}-${signal.moduleId}`,
+          signal.type,
+          signal.label,
+          signal.severity,
+          signal.sourceCount,
+          signal.createdAt
+        ]
+      );
+    }
+  }
+}

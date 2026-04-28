@@ -1,5 +1,6 @@
 export {
   apiEndpointRegistry,
+  connectorConfigs,
   galaxyRoot,
   managedConfigs,
   products,

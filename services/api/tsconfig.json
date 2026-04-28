@@ -5,6 +5,8 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "allowImportingTsExtensions": true,
+    "esModuleInterop": true,
+    "tsBuildInfoFile": "../../.tmp/api.tsbuildinfo",
     "strict": true,
     "noEmit": true,
     "baseUrl": ".",

@@ -6,6 +6,7 @@ import type {
   ManagedConfigRecord,
   MaropostProduct,
   ProductBranch,
+  ConnectorConfigRecord,
   SourceFamily,
   UatEvidenceRecord
 } from "./types";
@@ -260,3 +261,45 @@ export const stackedApps = [
     purpose: "API behavior search, endpoint drift, examples, and technical evidence views."
   }
 ] as const;
+
+export const connectorConfigs: ConnectorConfigRecord[] = [
+  {
+    id: "connector-galaxy-help",
+    sourceFamily: "galaxy-help",
+    label: "Galaxy Help Articles",
+    baseUrl: "https://galaxy.maropost.com/api/v2",
+    authType: "bearer",
+    state: "enabled",
+    enabled: true,
+    productIds: products.map((product) => product.id),
+    schedule: "manual-first, hourly-later",
+    lastRunAt: null,
+    lastStatus: "never-run"
+  },
+  {
+    id: "connector-galaxy-community",
+    sourceFamily: "community",
+    label: "Galaxy Community Discussions",
+    baseUrl: "https://galaxy.maropost.com/api/v2",
+    authType: "bearer",
+    state: "draft",
+    enabled: false,
+    productIds: products.map((product) => product.id),
+    schedule: "manual",
+    lastRunAt: null,
+    lastStatus: "never-run"
+  },
+  {
+    id: "connector-galaxy-api-docs",
+    sourceFamily: "api-docs",
+    label: "Vanilla API v2 Documentation",
+    baseUrl: "https://galaxy.maropost.com/api/v2",
+    authType: "bearer",
+    state: "enabled",
+    enabled: true,
+    productIds: products.map((product) => product.id),
+    schedule: "manual-first, daily-later",
+    lastRunAt: null,
+    lastStatus: "never-run"
+  }
+];
