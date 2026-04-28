@@ -27,6 +27,7 @@ import type {
   SearchResultRecord,
   SourceCoverageRecord,
   SourceArtifactRecord,
+  SourceArtifactVersionRecord,
   ArtifactMappingResult,
   RelationshipType,
   UatEvidenceRecord
@@ -165,6 +166,7 @@ export class KnowledgeRepository {
     const schema = await readFile(resolve(process.cwd(), "db/schema.sql"), "utf8");
     await this.pool.query(schema);
     await this.seedFoundation();
+    await this.backfillArtifactVersions();
     this.initialized = true;
   }
 
@@ -512,6 +514,43 @@ export class KnowledgeRepository {
       discoveredAt: row.discovered_at.toISOString(),
       lastFetchedAt: row.last_fetched_at.toISOString()
     };
+  }
+
+  async getSourceArtifactVersions(id: string): Promise<SourceArtifactVersionRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<{
+      id: string;
+      artifact_id: string;
+      content_hash: string;
+      artifact_version: number;
+      title: string;
+      artifact_type: SourceArtifactRecord["artifactType"];
+      source_url: string;
+      raw: unknown;
+      captured_at: Date;
+    }>(
+      `select id, artifact_id, content_hash, artifact_version, title, artifact_type, source_url, raw, captured_at
+       from source_artifact_versions
+       where artifact_id = $1
+       order by artifact_version desc, captured_at desc`,
+      [id]
+    );
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      artifactId: row.artifact_id,
+      contentHash: row.content_hash,
+      artifactVersion: row.artifact_version,
+      title: row.title,
+      artifactType: row.artifact_type,
+      sourceUrl: row.source_url,
+      raw: row.raw,
+      capturedAt: row.captured_at.toISOString()
+    }));
   }
 
   async getSourceArtifactCounts(): Promise<Record<string, number>> {
@@ -1223,7 +1262,19 @@ export class KnowledgeRepository {
 
     for (const artifact of artifacts) {
       const hash = artifact.contentHash || artifactContentHash(artifact);
-      const contentChangedAt = artifact.contentChangedAt ?? artifact.lastFetchedAt;
+      const existing = await this.pool.query<{
+        id: string;
+        content_hash: string;
+        artifact_version: number;
+        content_changed_at: Date | null;
+      }>("select id, content_hash, artifact_version, content_changed_at from source_artifacts where connector_id = $1 and source_url = $2", [
+        artifact.connectorId,
+        artifact.sourceUrl
+      ]);
+      const existingRow = existing.rows[0];
+      const hasChanged = !existingRow || existingRow.content_hash === "" || existingRow.content_hash !== hash;
+      const nextVersion = existingRow && existingRow.content_hash && existingRow.content_hash !== hash ? existingRow.artifact_version + 1 : (existingRow?.artifact_version ?? 1);
+      const contentChangedAt = hasChanged ? artifact.lastFetchedAt : (existingRow?.content_changed_at?.toISOString() ?? artifact.contentChangedAt ?? artifact.lastFetchedAt);
       await this.pool.query(
         `insert into source_artifacts (
           id, connector_id, source_family, product_id, module_id, branch_id, mapping_scope, mapping_status,
@@ -1265,14 +1316,69 @@ export class KnowledgeRepository {
           artifact.artifactType,
           JSON.stringify(artifact.raw),
           hash,
-          artifact.artifactVersion,
+          nextVersion,
           contentChangedAt,
           artifact.discoveredAt,
           artifact.lastFetchedAt
         ]
       );
+      await this.storeArtifactVersionSnapshot({
+        ...artifact,
+        contentHash: hash,
+        artifactVersion: nextVersion,
+        contentChangedAt
+      });
     }
     return artifacts.length;
+  }
+
+  private async storeArtifactVersionSnapshot(artifact: SourceArtifactRecord) {
+    if (!this.pool) {
+      return;
+    }
+
+    await this.pool.query(
+      `insert into source_artifact_versions (
+         id, artifact_id, content_hash, artifact_version, title, artifact_type, source_url, raw, captured_at
+       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       on conflict (artifact_id, content_hash) do nothing`,
+      [
+        stableId("artifact-version", `${artifact.id}:${artifact.contentHash}`),
+        artifact.id,
+        artifact.contentHash,
+        artifact.artifactVersion,
+        artifact.title,
+        artifact.artifactType,
+        artifact.sourceUrl,
+        JSON.stringify(artifact.raw),
+        artifact.contentChangedAt ?? artifact.lastFetchedAt
+      ]
+    );
+  }
+
+  private async backfillArtifactVersions() {
+    if (!this.pool) {
+      return;
+    }
+
+    await this.pool.query(
+      `insert into source_artifact_versions (
+         id, artifact_id, content_hash, artifact_version, title, artifact_type, source_url, raw, captured_at
+       )
+       select
+         concat('artifact-version-', substring(md5(concat(id, ':', content_hash)) for 24)),
+         id,
+         content_hash,
+         artifact_version,
+         title,
+         artifact_type,
+         source_url,
+         raw,
+         coalesce(content_changed_at, last_fetched_at)
+       from source_artifacts
+       where content_hash <> ''
+       on conflict (artifact_id, content_hash) do nothing`
+    );
   }
 
   private async seedFoundation() {

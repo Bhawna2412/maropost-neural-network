@@ -244,6 +244,18 @@ export interface SourceArtifactRecord {
   lastFetchedAt: string;
 }
 
+export interface SourceArtifactVersionRecord {
+  id: string;
+  artifactId: string;
+  contentHash: string;
+  artifactVersion: number;
+  title: string;
+  artifactType: SourceArtifactRecord["artifactType"];
+  sourceUrl: string;
+  raw: unknown;
+  capturedAt: string;
+}
+
 export interface KnowledgeChunkRecord {
   id: string;
   artifactId: string;

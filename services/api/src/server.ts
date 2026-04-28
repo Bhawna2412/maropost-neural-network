@@ -207,6 +207,12 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  const sourceArtifactVersionsMatch = path.match(/^\/api\/source-artifacts\/([^/]+)\/versions$/);
+  if (sourceArtifactVersionsMatch && request.method === "GET") {
+    sendJson(response, 200, await repository.getSourceArtifactVersions(decodeURIComponent(sourceArtifactVersionsMatch[1])));
+    return;
+  }
+
   const sourceArtifactMatch = path.match(/^\/api\/source-artifacts\/([^/]+)$/);
   if (sourceArtifactMatch && request.method === "GET") {
     const artifact = await repository.getSourceArtifact(decodeURIComponent(sourceArtifactMatch[1]));

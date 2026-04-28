@@ -188,6 +188,19 @@ create table if not exists source_artifacts (
   unique (connector_id, source_url)
 );
 
+create table if not exists source_artifact_versions (
+  id text primary key,
+  artifact_id text not null references source_artifacts(id) on delete cascade,
+  content_hash text not null,
+  artifact_version integer not null,
+  title text not null,
+  artifact_type text not null,
+  source_url text not null,
+  raw jsonb not null default '{}'::jsonb,
+  captured_at timestamptz not null default now(),
+  unique (artifact_id, content_hash)
+);
+
 create table if not exists artifact_chunks (
   id text primary key,
   artifact_id text not null references source_artifacts(id) on delete cascade,
@@ -228,4 +241,6 @@ create index if not exists source_artifacts_product_idx on source_artifacts(prod
 create index if not exists source_artifacts_mapping_idx on source_artifacts(mapping_status);
 create index if not exists source_artifacts_connector_idx on source_artifacts(connector_id);
 create index if not exists source_artifacts_content_hash_idx on source_artifacts(content_hash);
+create index if not exists source_artifact_versions_artifact_idx on source_artifact_versions(artifact_id);
+create index if not exists source_artifact_versions_hash_idx on source_artifact_versions(content_hash);
 create index if not exists ingestion_runs_connector_idx on ingestion_runs(connector_id);
