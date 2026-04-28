@@ -168,9 +168,12 @@ export class GalaxyClient {
       config.baseUrl,
       targetRecords.get("/knowledge-bases") ?? []
     );
-    const categoryBreadcrumbs = this.buildCategoryBreadcrumbs(targetRecords.get("/categories") ?? []);
+    const categoryRecords = targetRecords.get("/categories") ?? [];
+    const categoryBreadcrumbs = this.buildCategoryBreadcrumbs(categoryRecords);
+    const discussionRecords = config.sourceFamily === "api-docs" ? [] : await this.fetchCategoryDiscussions(config.baseUrl, categoryRecords);
+    targetRecords.set("/discussions", discussionRecords);
 
-    for (const target of targets) {
+    for (const target of [...targets, { path: "/discussions", type: "discussion" as const }]) {
       const records = targetRecords.get(target.path) ?? [];
       for (const [index, record] of records.entries()) {
         const detailedRecord = target.type === "article" ? await this.fetchArticleDetail(config.baseUrl, record) : record;
@@ -295,6 +298,68 @@ export class GalaxyClient {
       }
     }
     return [];
+  }
+
+  private async fetchCategoryDiscussions(baseUrl: string, categories: unknown[]) {
+    const discussionRecords: Record<string, unknown>[] = [];
+    const seen = new Set<string>();
+
+    for (const record of categories) {
+      const category = objectRecord(record);
+      if (!category) {
+        continue;
+      }
+      const categoryID = idValue(category.categoryID ?? category.id);
+      const discussionCount = Number(category.countAllDiscussions ?? category.countDiscussions ?? 0);
+      if (categoryID === null || !Number.isFinite(discussionCount) || discussionCount <= 0) {
+        continue;
+      }
+
+      try {
+        const payload = await this.fetchJson<GalaxyListResponse | unknown[]>(baseUrl, `/discussions?categoryID=${categoryID}`);
+        for (const discussion of listFromResponse(payload)) {
+          const discussionRecord = objectRecord(discussion);
+          if (!discussionRecord) {
+            continue;
+          }
+          const discussionID = idValue(discussionRecord.discussionID ?? discussionRecord.id);
+          const url = typeof discussionRecord.url === "string" ? discussionRecord.url : null;
+          const key = url ?? (discussionID === null ? JSON.stringify(discussionRecord) : String(discussionID));
+          if (seen.has(key)) {
+            continue;
+          }
+          seen.add(key);
+          discussionRecords.push({
+            ...discussionRecord,
+            categoryID,
+            categoryName: category.name,
+            categoryUrl: category.url,
+            breadcrumbs: [
+              ...breadcrumbsFromRecord(category),
+              {
+                name: String(discussionRecord.name ?? discussionRecord.title ?? discussionID ?? "Discussion"),
+                url: typeof discussionRecord.url === "string" ? discussionRecord.url : "",
+                recordID: discussionID ?? undefined
+              }
+            ].filter((breadcrumb, index, list) => {
+              if (!breadcrumb.name && !breadcrumb.url) {
+                return false;
+              }
+              return index === 0 || breadcrumb.name !== list[index - 1]?.name || breadcrumb.url !== list[index - 1]?.url;
+            }),
+            discussionEnrichment: {
+              strategy: "category-discussions",
+              categoryID,
+              enrichedAt: new Date().toISOString()
+            }
+          });
+        }
+      } catch {
+        // Keep ingestion resilient if a category forbids discussion access.
+      }
+    }
+
+    return discussionRecords;
   }
 
   private buildCategoryBreadcrumbs(categories: unknown[]) {

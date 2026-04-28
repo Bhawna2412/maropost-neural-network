@@ -177,7 +177,7 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
   }
 
   if (path === "/api/source-artifacts/classify" && request.method === "POST") {
-    const artifacts = await repository.getSourceArtifacts({ limit: 250 });
+    const artifacts = await repository.getSourceArtifacts({ limit: 1000 });
     const run = classifyArtifacts(artifacts);
     const updated = await repository.updateArtifactMappings(run.results);
     sendJson(response, 200, { ...run, updated });
@@ -237,7 +237,7 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       run.status = artifacts.length > 0 ? "success" : "warning";
       run.finishedAt = new Date().toISOString();
       const finishedRun = await repository.finishIngestionRun(run);
-      const classifyRun = classifyArtifacts(await repository.getSourceArtifacts({ limit: 250 }));
+      const classifyRun = classifyArtifacts(await repository.getSourceArtifacts({ limit: 1000 }));
       const updated = await repository.updateArtifactMappings(classifyRun.results);
       const chunkingRun = await repository.chunkMappedArtifacts();
       sendJson(response, 200, {

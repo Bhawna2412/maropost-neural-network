@@ -280,7 +280,7 @@ export class KnowledgeRepository {
       conditions.push(`mapping_status = $${values.length}`);
     }
 
-    values.push(Math.min(Math.max(filters.limit ?? 50, 1), 250));
+    values.push(Math.min(Math.max(filters.limit ?? 50, 1), 1000));
     const limitIndex = values.length;
     const where = conditions.length > 0 ? `where ${conditions.join(" and ")}` : "";
 
@@ -588,7 +588,7 @@ export class KnowledgeRepository {
     }
 
     await this.initialize();
-    const artifacts = await this.getSourceArtifacts({ artifactType: "article", mappingStatus: "mapped", limit: 250 });
+    const artifacts = await this.getSourceArtifacts({ mappingStatus: "mapped", limit: 1000 });
     let chunksCreated = 0;
     let evidenceCreated = 0;
 

@@ -75,7 +75,11 @@ const chunkId = (artifactId: string, index: number, content: string) =>
   `chunk-${createHash("sha256").update(`${artifactId}:${index}:${content}`).digest("hex").slice(0, 24)}`;
 
 export const buildChunksForArtifact = (artifact: SourceArtifactRecord): KnowledgeChunkRecord[] => {
-  if (artifact.artifactType !== "article" || artifact.mappingStatus !== "mapped" || artifact.mappingScope !== "product") {
+  if (
+    (artifact.artifactType !== "article" && artifact.artifactType !== "discussion") ||
+    artifact.mappingStatus !== "mapped" ||
+    artifact.mappingScope !== "product"
+  ) {
     return [];
   }
 
@@ -104,4 +108,3 @@ export const buildChunksForArtifact = (artifact: SourceArtifactRecord): Knowledg
     };
   });
 };
-

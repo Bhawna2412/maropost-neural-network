@@ -180,11 +180,11 @@ const findBranch = (text: string, artifact: SourceArtifactRecord): BranchId | nu
   if (text.includes("idea") || text.includes("ideas")) {
     return "product-ideas";
   }
-  if (text.includes("discussion") || text.includes("question")) {
-    return "community-discussions";
-  }
   if (text.includes("resource") || text.includes("blog")) {
     return "resources-blogs";
+  }
+  if (text.includes("discussion") || text.includes("question")) {
+    return "community-discussions";
   }
   if (text.includes("knowledge base") || text.includes("kb home") || artifact.sourceUrl.includes("/kb/")) {
     return "help-articles";
