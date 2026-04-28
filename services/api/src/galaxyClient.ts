@@ -8,6 +8,29 @@ interface GalaxyListResponse {
   [key: string]: unknown;
 }
 
+interface BreadcrumbRecord {
+  name: string;
+  url: string;
+  recordID?: number | string;
+}
+
+interface NavigationNode {
+  name?: unknown;
+  url?: unknown;
+  parentID?: unknown;
+  recordID?: unknown;
+  knowledgeBaseID?: unknown;
+  recordType?: unknown;
+  children?: unknown;
+}
+
+interface KnowledgeBaseNavigation {
+  knowledgeBaseID: number | string;
+  rootCategoryID: number | string | null;
+  rootBreadcrumb: BreadcrumbRecord;
+  nodesByKey: Map<string, NavigationNode>;
+}
+
 const listFromResponse = (payload: GalaxyListResponse | unknown[]): unknown[] => {
   if (Array.isArray(payload)) {
     return payload;
@@ -15,19 +38,22 @@ const listFromResponse = (payload: GalaxyListResponse | unknown[]): unknown[] =>
   return payload.data ?? payload.results ?? payload.items ?? [];
 };
 
+const objectRecord = (record: unknown): Record<string, unknown> | null =>
+  record && typeof record === "object" ? (record as Record<string, unknown>) : null;
+
 const titleFromRecord = (record: unknown, fallback: string) => {
-  if (!record || typeof record !== "object") {
+  const candidate = objectRecord(record);
+  if (!candidate) {
     return fallback;
   }
-  const candidate = record as Record<string, unknown>;
   return String(candidate.name ?? candidate.title ?? candidate.label ?? candidate.urlCode ?? candidate.id ?? fallback);
 };
 
 const urlFromRecord = (baseUrl: string, path: string, record: unknown, fallback: string) => {
-  if (!record || typeof record !== "object") {
+  const candidate = objectRecord(record);
+  if (!candidate) {
     return `${baseUrl}${path}`;
   }
-  const candidate = record as Record<string, unknown>;
   const directUrl = candidate.url ?? candidate.canonicalUrl ?? candidate.canonical_url;
   if (typeof directUrl === "string" && directUrl.startsWith("http")) {
     return directUrl;
@@ -37,6 +63,40 @@ const urlFromRecord = (baseUrl: string, path: string, record: unknown, fallback:
 
 const artifactId = (connectorId: string, artifactType: string, sourceUrl: string) =>
   `${connectorId}-${artifactType}-${createHash("sha256").update(sourceUrl).digest("hex").slice(0, 24)}`;
+
+const idValue = (value: unknown): number | string | null =>
+  typeof value === "number" || typeof value === "string" ? value : null;
+
+const nodeKey = (recordType: string, recordID: number | string) => `${recordType}:${String(recordID)}`;
+
+const flattenNavigation = (records: unknown[]): NavigationNode[] => {
+  const flattened: NavigationNode[] = [];
+  const visit = (record: unknown) => {
+    const node = objectRecord(record) as NavigationNode | null;
+    if (!node) {
+      return;
+    }
+    flattened.push(node);
+    if (Array.isArray(node.children)) {
+      node.children.forEach(visit);
+    }
+  };
+  records.forEach(visit);
+  return flattened;
+};
+
+const breadcrumbsFromRecord = (record: Record<string, unknown>) =>
+  Array.isArray(record.breadcrumbs)
+    ? record.breadcrumbs
+        .map((item) => objectRecord(item))
+        .filter((item): item is Record<string, unknown> => item !== null)
+        .map((item) => ({
+          name: String(item.name ?? ""),
+          url: String(item.url ?? ""),
+          recordID: idValue(item.recordID) ?? undefined
+        }))
+        .filter((item) => item.name || item.url)
+    : [];
 
 export class GalaxyClient {
   constructor(private readonly token = process.env.GALAXY_BEARER_TOKEN) {}
@@ -53,12 +113,28 @@ export class GalaxyClient {
     ];
     const discoveredAt = new Date().toISOString();
     const artifacts: SourceArtifactRecord[] = [];
+    const targetRecords = new Map<string, unknown[]>();
 
     for (const target of targets) {
       const payload = await this.fetchJson<GalaxyListResponse | unknown[]>(config.baseUrl, target.path);
       const records = listFromResponse(payload);
+      targetRecords.set(target.path, records);
+    }
+
+    const knowledgeBaseNavigations = await this.fetchKnowledgeBaseNavigations(
+      config.baseUrl,
+      targetRecords.get("/knowledge-bases") ?? []
+    );
+    const categoryBreadcrumbs = this.buildCategoryBreadcrumbs(targetRecords.get("/categories") ?? []);
+
+    for (const target of targets) {
+      const records = targetRecords.get(target.path) ?? [];
       for (const [index, record] of records.entries()) {
-        const enrichedRecord = target.type === "article" ? await this.fetchArticleDetail(config.baseUrl, record) : record;
+        const detailedRecord = target.type === "article" ? await this.fetchArticleDetail(config.baseUrl, record) : record;
+        const enrichedRecord = this.enrichRecordWithBreadcrumbs(target.type, detailedRecord, {
+          categoryBreadcrumbs,
+          knowledgeBaseNavigations
+        });
         const title = titleFromRecord(enrichedRecord, `${config.label} ${target.type} ${index + 1}`);
         const sourceUrl = urlFromRecord(config.baseUrl, target.path, enrichedRecord, `${target.type}-${index + 1}`);
         artifacts.push({
@@ -102,10 +178,11 @@ export class GalaxyClient {
   }
 
   private async fetchArticleDetail(baseUrl: string, record: unknown) {
-    if (!record || typeof record !== "object") {
+    const candidate = objectRecord(record);
+    if (!candidate) {
       return record;
     }
-    const articleID = (record as Record<string, unknown>).articleID ?? (record as Record<string, unknown>).id;
+    const articleID = candidate.articleID ?? candidate.id;
     if (typeof articleID !== "number" && typeof articleID !== "string") {
       return record;
     }
@@ -115,5 +192,238 @@ export class GalaxyClient {
     } catch {
       return record;
     }
+  }
+
+  private async fetchKnowledgeBaseNavigations(baseUrl: string, knowledgeBases: unknown[]) {
+    const navigations = new Map<string, KnowledgeBaseNavigation>();
+
+    for (const record of knowledgeBases) {
+      const knowledgeBase = objectRecord(record);
+      if (!knowledgeBase) {
+        continue;
+      }
+      const knowledgeBaseID = idValue(knowledgeBase.knowledgeBaseID ?? knowledgeBase.id);
+      if (knowledgeBaseID === null) {
+        continue;
+      }
+
+      const rootCategoryID = idValue(knowledgeBase.rootCategoryID);
+      const rootBreadcrumb = {
+        name: String(knowledgeBase.name ?? knowledgeBase.label ?? `Knowledge Base ${knowledgeBaseID}`),
+        url: typeof knowledgeBase.url === "string" ? knowledgeBase.url : `${baseUrl.replace(/\/$/, "")}/knowledge-bases/${knowledgeBaseID}`,
+        recordID: rootCategoryID ?? knowledgeBaseID
+      };
+
+      const navigationRecords = await this.fetchNavigationRecords(baseUrl, knowledgeBaseID);
+      const nodesByKey = new Map<string, NavigationNode>();
+      for (const node of navigationRecords) {
+        const recordID = idValue(node.recordID);
+        const recordType = typeof node.recordType === "string" ? node.recordType : null;
+        if (recordID !== null && recordType) {
+          nodesByKey.set(nodeKey(recordType, recordID), node);
+        }
+      }
+
+      navigations.set(String(knowledgeBaseID), {
+        knowledgeBaseID,
+        rootCategoryID,
+        rootBreadcrumb,
+        nodesByKey
+      });
+    }
+
+    return navigations;
+  }
+
+  private async fetchNavigationRecords(baseUrl: string, knowledgeBaseID: number | string) {
+    for (const endpoint of ["navigation-flat", "navigation-tree"] as const) {
+      try {
+        const payload = await this.fetchJson<GalaxyListResponse | unknown[]>(
+          baseUrl,
+          `/knowledge-bases/${knowledgeBaseID}/${endpoint}`
+        );
+        const records = listFromResponse(payload);
+        const flattened = flattenNavigation(records);
+        if (flattened.length > 0) {
+          return flattened;
+        }
+      } catch {
+        // Some knowledge bases may not expose both navigation shapes; try the next one.
+      }
+    }
+    return [];
+  }
+
+  private buildCategoryBreadcrumbs(categories: unknown[]) {
+    const categoryRecords = categories
+      .map((record) => objectRecord(record))
+      .filter((record): record is Record<string, unknown> => record !== null);
+    const byId = new Map<string, Record<string, unknown>>();
+
+    for (const category of categoryRecords) {
+      const categoryID = idValue(category.categoryID ?? category.id);
+      if (categoryID !== null) {
+        byId.set(String(categoryID), category);
+      }
+    }
+
+    const buildForCategory = (category: Record<string, unknown>, seen = new Set<string>()): BreadcrumbRecord[] => {
+      const directBreadcrumbs = breadcrumbsFromRecord(category);
+      if (directBreadcrumbs.length > 1) {
+        return directBreadcrumbs;
+      }
+
+      const categoryID = idValue(category.categoryID ?? category.id);
+      const parentCategoryID = idValue(category.parentCategoryID);
+      const current = {
+        name: String(category.name ?? category.title ?? category.urlcode ?? categoryID ?? "Category"),
+        url: typeof category.url === "string" ? category.url : "",
+        recordID: categoryID ?? undefined
+      };
+
+      if (parentCategoryID === null || seen.has(String(parentCategoryID))) {
+        return [{ name: "Home", url: "https://galaxy.maropost.com/" }, current];
+      }
+
+      const parent = byId.get(String(parentCategoryID));
+      if (!parent) {
+        return [{ name: "Home", url: "https://galaxy.maropost.com/" }, current];
+      }
+
+      seen.add(String(categoryID));
+      return [...buildForCategory(parent, seen), current];
+    };
+
+    return new Map(
+      categoryRecords
+        .map((category) => {
+          const categoryID = idValue(category.categoryID ?? category.id);
+          return categoryID === null ? null : ([String(categoryID), buildForCategory(category)] as const);
+        })
+        .filter((item): item is readonly [string, BreadcrumbRecord[]] => item !== null)
+    );
+  }
+
+  private enrichRecordWithBreadcrumbs(
+    artifactType: SourceArtifactRecord["artifactType"],
+    record: unknown,
+    context: {
+      categoryBreadcrumbs: Map<string, BreadcrumbRecord[]>;
+      knowledgeBaseNavigations: Map<string, KnowledgeBaseNavigation>;
+    }
+  ) {
+    const candidate = objectRecord(record);
+    if (!candidate) {
+      return record;
+    }
+
+    const existingBreadcrumbs = breadcrumbsFromRecord(candidate);
+    const enrichedBreadcrumbs =
+      artifactType === "article"
+        ? this.breadcrumbsForArticle(candidate, context.knowledgeBaseNavigations) ?? existingBreadcrumbs
+        : artifactType === "knowledge-base"
+          ? this.breadcrumbsForKnowledgeBase(candidate, context.knowledgeBaseNavigations) ?? existingBreadcrumbs
+          : artifactType === "category"
+            ? this.breadcrumbsForCategory(candidate, context.categoryBreadcrumbs) ?? existingBreadcrumbs
+            : existingBreadcrumbs;
+
+    if (enrichedBreadcrumbs.length === 0) {
+      return candidate;
+    }
+
+    return {
+      ...candidate,
+      breadcrumbs: enrichedBreadcrumbs,
+      breadcrumbEnrichment: {
+        strategy:
+          artifactType === "article"
+            ? "knowledge-base-navigation"
+            : artifactType === "knowledge-base"
+              ? "knowledge-base-root"
+              : artifactType === "category"
+                ? "category-parent-chain"
+                : "existing",
+        enrichedAt: new Date().toISOString()
+      }
+    };
+  }
+
+  private breadcrumbsForArticle(
+    article: Record<string, unknown>,
+    navigations: Map<string, KnowledgeBaseNavigation>
+  ): BreadcrumbRecord[] | null {
+    const knowledgeBaseID = idValue(article.knowledgeBaseID);
+    const articleID = idValue(article.articleID ?? article.id);
+    if (knowledgeBaseID === null || articleID === null) {
+      return null;
+    }
+
+    const navigation = navigations.get(String(knowledgeBaseID));
+    const articleNode = navigation?.nodesByKey.get(nodeKey("article", articleID));
+    if (!navigation || !articleNode) {
+      return null;
+    }
+
+    return [...this.breadcrumbPathForNode(articleNode, navigation), this.breadcrumbFromNode(articleNode)];
+  }
+
+  private breadcrumbsForKnowledgeBase(
+    knowledgeBase: Record<string, unknown>,
+    navigations: Map<string, KnowledgeBaseNavigation>
+  ): BreadcrumbRecord[] | null {
+    const knowledgeBaseID = idValue(knowledgeBase.knowledgeBaseID ?? knowledgeBase.id);
+    if (knowledgeBaseID === null) {
+      return null;
+    }
+
+    const navigation = navigations.get(String(knowledgeBaseID));
+    if (!navigation) {
+      return null;
+    }
+
+    const rootNode =
+      navigation.rootCategoryID === null
+        ? null
+        : navigation.nodesByKey.get(nodeKey("knowledgeCategory", navigation.rootCategoryID));
+    return [{ name: "Home", url: "https://galaxy.maropost.com/" }, rootNode ? this.breadcrumbFromNode(rootNode) : navigation.rootBreadcrumb];
+  }
+
+  private breadcrumbsForCategory(
+    category: Record<string, unknown>,
+    categoryBreadcrumbs: Map<string, BreadcrumbRecord[]>
+  ): BreadcrumbRecord[] | null {
+    const categoryID = idValue(category.categoryID ?? category.id);
+    if (categoryID === null) {
+      return null;
+    }
+    return categoryBreadcrumbs.get(String(categoryID)) ?? null;
+  }
+
+  private breadcrumbPathForNode(node: NavigationNode, navigation: KnowledgeBaseNavigation): BreadcrumbRecord[] {
+    const parentID = idValue(node.parentID);
+    if (parentID === null || String(parentID) === "-1") {
+      return [{ name: "Home", url: "https://galaxy.maropost.com/" }, navigation.rootBreadcrumb];
+    }
+
+    const parentNode = navigation.nodesByKey.get(nodeKey("knowledgeCategory", parentID));
+    if (!parentNode) {
+      return [{ name: "Home", url: "https://galaxy.maropost.com/" }, navigation.rootBreadcrumb];
+    }
+
+    const parentPath = this.breadcrumbPathForNode(parentNode, navigation);
+    const parentBreadcrumb = this.breadcrumbFromNode(parentNode);
+    if (parentPath.some((breadcrumb) => breadcrumb.recordID !== undefined && breadcrumb.recordID === parentBreadcrumb.recordID)) {
+      return parentPath;
+    }
+    return [...parentPath, parentBreadcrumb];
+  }
+
+  private breadcrumbFromNode(node: NavigationNode): BreadcrumbRecord {
+    const recordID = idValue(node.recordID);
+    return {
+      name: String(node.name ?? recordID ?? "Untitled"),
+      url: typeof node.url === "string" ? node.url : "",
+      recordID: recordID ?? undefined
+    };
   }
 }

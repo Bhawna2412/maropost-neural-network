@@ -74,12 +74,22 @@ const seedData: AppData = {
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://127.0.0.1:4310";
 
+const breadcrumbLabelPath = (artifact: SourceArtifactRecord) => {
+  const raw = artifact.raw && typeof artifact.raw === "object" ? (artifact.raw as Record<string, unknown>) : null;
+  const breadcrumbs = raw && Array.isArray(raw.breadcrumbs) ? raw.breadcrumbs : [];
+  return breadcrumbs
+    .map((item) => (item && typeof item === "object" ? (item as Record<string, unknown>).name : null))
+    .filter((name): name is string => typeof name === "string" && name.length > 0)
+    .join(" > ");
+};
+
 export function App() {
   const [data, setData] = useState<AppData>(seedData);
   const [selectedProductId, setSelectedProductId] = useState<ProductId>("retail-express");
   const [apiStatus, setApiStatus] = useState<"loading" | "connected" | "fallback">("loading");
   const [artifactFilter, setArtifactFilter] = useState<"all" | SourceArtifactRecord["artifactType"]>("all");
   const [mappingStatus, setMappingStatus] = useState<"idle" | "running" | "done" | "failed">("idle");
+  const [reviewArtifacts, setReviewArtifacts] = useState<SourceArtifactRecord[]>([]);
   const activeProducts = useMemo(
     () => data.products.filter((product) => product.visibilityStatus === "active"),
     [data.products]
@@ -104,6 +114,18 @@ export function App() {
         .then((payload) => {
           setData(payload);
           setApiStatus("connected");
+          return fetch(`${apiBaseUrl}/api/source-artifacts?mappingStatus=needs-review&limit=12`, {
+            signal: controller.signal
+          });
+        })
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(`Review queue returned ${response.status}`);
+          }
+          return response.json() as Promise<SourceArtifactRecord[]>;
+        })
+        .then((payload) => {
+          setReviewArtifacts(payload);
         })
         .catch((error: unknown) => {
           if (error instanceof DOMException && error.name === "AbortError") {
@@ -387,6 +409,28 @@ export function App() {
             </div>
           </Panel>
 
+          <Panel title="Knowledge Quality Review Queue" icon={FileSearch}>
+            <div className="record-list">
+              {reviewArtifacts.map((artifact) => (
+                <article className="record-row review-row" key={artifact.id}>
+                  <div>
+                    <strong>{artifact.title}</strong>
+                    <span>{breadcrumbLabelPath(artifact) || artifact.mappingRationale || "Awaiting admin assignment"}</span>
+                    {artifact.ontologyPath.length > 0 && <small>{artifact.ontologyPath.join(" > ")}</small>}
+                  </div>
+                  <div className="record-meta">
+                    <span>{artifact.productId ?? "root"}</span>
+                    <span>{artifact.moduleId ?? "unassigned"}</span>
+                    <span>{artifact.mappingStatus}</span>
+                  </div>
+                </article>
+              ))}
+              {reviewArtifacts.length === 0 && <p className="empty-note">No review items are waiting in the queue.</p>}
+            </div>
+          </Panel>
+        </section>
+
+        <section className="two-column">
           <Panel title="Product Shell Inventory" icon={Boxes}>
             <div className="record-list">
               {hiddenProducts.map((product) => (
@@ -405,9 +449,7 @@ export function App() {
               {hiddenProducts.length === 0 && <p className="empty-note">No hidden product shells are configured.</p>}
             </div>
           </Panel>
-        </section>
 
-        <section className="two-column">
           <Panel title="Vanilla API v2 Registry" icon={Braces}>
             <div className="endpoint-list">
               {data.apiEndpointRegistry.map((endpoint) => (

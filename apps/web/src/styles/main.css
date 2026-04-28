@@ -745,6 +745,7 @@ h2 {
 
 .record-row strong,
 .record-row span,
+.record-row small,
 .config-card strong,
 .config-card span,
 .config-card small {
@@ -752,11 +753,21 @@ h2 {
 }
 
 .record-row span,
+.record-row small,
 .config-card span,
 .config-card small,
 .endpoint-row small {
   color: var(--muted);
   font-size: 12px;
+}
+
+.review-row {
+  align-items: flex-start;
+}
+
+.review-row small {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
 }
 
 .record-meta {

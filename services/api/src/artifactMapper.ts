@@ -166,7 +166,12 @@ const findBranch = (text: string, artifact: SourceArtifactRecord): BranchId | nu
   if (text.includes("release note") || text.includes("releases")) {
     return "release-notes";
   }
-  if (text.includes("developer") || text.includes(" api ") || text.includes("api documentation")) {
+  if (
+    artifact.sourceFamily === "api-docs" ||
+    text.includes("developer documentation") ||
+    text.includes("developer docs") ||
+    text.includes("api documentation")
+  ) {
     return "api-documentation";
   }
   if (text.includes("training") || text.includes("video")) {
@@ -187,13 +192,20 @@ const findBranch = (text: string, artifact: SourceArtifactRecord): BranchId | nu
   return artifact.artifactType === "article" || artifact.artifactType === "knowledge-base" ? "help-articles" : null;
 };
 
-const folderPath = (breadcrumbs: ReturnType<typeof breadcrumbsFor>, product: MaropostProduct, branchId: BranchId | null) =>
+const folderPath = (
+  breadcrumbs: ReturnType<typeof breadcrumbsFor>,
+  product: MaropostProduct,
+  branchId: BranchId | null,
+  artifactTitle: string
+) =>
   breadcrumbs
     .map((breadcrumb) => breadcrumb.name)
     .filter((name) => {
       const normalizedName = normalize(name);
+      const normalizedTitle = normalize(artifactTitle);
       return (
         normalizedName !== "home" &&
+        normalizedName !== normalizedTitle &&
         !productAliases[product.id].some((alias) => normalizedName.includes(normalize(alias))) &&
         !(branchId && normalize(name).includes(normalize(branchId.replaceAll("-", " "))))
       );
@@ -331,7 +343,7 @@ const classifyOne = (artifact: SourceArtifactRecord): ArtifactMappingResult => {
   const branchId = findBranch(breadcrumbText || text, artifact);
   const [bestModule] = moduleScore(text, productMatch.product);
   const moduleId = bestModule && bestModule.score >= 2 ? bestModule.module.id : null;
-  const folders = folderPath(breadcrumbs, productMatch.product, branchId);
+  const folders = folderPath(breadcrumbs, productMatch.product, branchId, artifact.title);
   const ontologyPath = [
     "Maropost",
     productMatch.product.label,
