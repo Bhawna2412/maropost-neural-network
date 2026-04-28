@@ -2,6 +2,7 @@ import "dotenv/config";
 import { createServer } from "node:http";
 import { GalaxyClient } from "./galaxyClient.ts";
 import { KnowledgeRepository } from "./repository.ts";
+import type { SourceArtifactRecord } from "../../../packages/core/src/index.ts";
 
 const port = Number.parseInt(process.env.PORT ?? "4310", 10);
 const repository = new KnowledgeRepository();
@@ -113,6 +114,31 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
 
   if (path === "/api/connectors" && request.method === "GET") {
     sendJson(response, 200, state.connectorConfigs);
+    return;
+  }
+
+  if (path === "/api/source-artifacts" && request.method === "GET") {
+    sendJson(
+      response,
+      200,
+      await repository.getSourceArtifacts({
+        artifactType: url.searchParams.get("artifactType"),
+        mappingStatus: url.searchParams.get("mappingStatus") as SourceArtifactRecord["mappingStatus"] | null,
+        limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
+      })
+    );
+    return;
+  }
+
+  if (path === "/api/source-artifacts/counts" && request.method === "GET") {
+    sendJson(response, 200, await repository.getSourceArtifactCounts());
+    return;
+  }
+
+  const sourceArtifactMatch = path.match(/^\/api\/source-artifacts\/([^/]+)$/);
+  if (sourceArtifactMatch && request.method === "GET") {
+    const artifact = await repository.getSourceArtifact(decodeURIComponent(sourceArtifactMatch[1]));
+    sendJson(response, artifact ? 200 : 404, artifact ?? { error: "Source artifact not found" });
     return;
   }
 

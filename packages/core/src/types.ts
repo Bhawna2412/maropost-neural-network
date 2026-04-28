@@ -211,6 +211,9 @@ export interface SourceArtifactRecord {
   connectorId: string;
   sourceFamily: SourceFamily;
   productId: ProductId | null;
+  moduleId: string | null;
+  mappingStatus: "unmapped" | "mapped" | "needs-review" | "ignored";
+  mappingConfidence: number | null;
   sourceUrl: string;
   title: string;
   artifactType: "category" | "knowledge-base" | "article" | "discussion" | "media" | "api-response" | "unknown";

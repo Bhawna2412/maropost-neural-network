@@ -11,6 +11,7 @@ import {
   Network,
   Route,
   Search,
+  SlidersHorizontal,
   Settings2,
   ShieldCheck,
   Sparkles,
@@ -37,6 +38,7 @@ import type {
   ManagedConfigRecord,
   MaropostProduct,
   ProductId,
+  SourceArtifactRecord,
   UatEvidenceRecord
 } from "@maropost/core";
 
@@ -48,6 +50,8 @@ interface AppData {
   apiEndpointRegistry: ApiEndpointRegistryEntry[];
   managedConfigs: ManagedConfigRecord[];
   connectorConfigs: ConnectorConfigRecord[];
+  sourceArtifacts: SourceArtifactRecord[];
+  sourceArtifactCounts: Record<string, number>;
   stackedApps: typeof stackedApps;
   storageMode: "seed" | "postgres";
 }
@@ -60,6 +64,8 @@ const seedData: AppData = {
   apiEndpointRegistry,
   managedConfigs,
   connectorConfigs,
+  sourceArtifacts: [],
+  sourceArtifactCounts: {},
   stackedApps,
   storageMode: "seed"
 };
@@ -70,6 +76,7 @@ export function App() {
   const [data, setData] = useState<AppData>(seedData);
   const [selectedProductId, setSelectedProductId] = useState<ProductId>("retail-express");
   const [apiStatus, setApiStatus] = useState<"loading" | "connected" | "fallback">("loading");
+  const [artifactFilter, setArtifactFilter] = useState<"all" | SourceArtifactRecord["artifactType"]>("all");
   const selectedProduct = data.products.find((product) => product.id === selectedProductId) ?? data.products[0];
 
   useEffect(() => {
@@ -113,6 +120,19 @@ export function App() {
     const evidence = data.uatEvidence.filter((record) => record.productId === selectedProduct.id);
     return { signals, evidence };
   }, [data.qualitySignals, data.uatEvidence, selectedProduct]);
+
+  const filteredArtifacts = useMemo(
+    () =>
+      artifactFilter === "all"
+        ? data.sourceArtifacts
+        : data.sourceArtifacts.filter((artifact) => artifact.artifactType === artifactFilter),
+    [artifactFilter, data.sourceArtifacts]
+  );
+
+  const artifactTypes = useMemo(
+    () => ["all", ...Object.keys(data.sourceArtifactCounts)] as Array<"all" | SourceArtifactRecord["artifactType"]>,
+    [data.sourceArtifactCounts]
+  );
 
   return (
     <main className="app-shell">
@@ -185,7 +205,12 @@ export function App() {
         <section className="metric-grid" aria-label="Platform metrics">
           <MetricTile icon={Boxes} label="Products" value={data.products.length.toString()} detail="Primary clouds" />
           <MetricTile icon={GitBranch} label="Branches" value={totals.totalBranches.toString()} detail="Universal source branches" />
-          <MetricTile icon={Database} label="Evidence" value={totals.totalEvidence.toString()} detail="Module-level refs" />
+          <MetricTile
+            icon={Database}
+            label="Artifacts"
+            value={Object.values(data.sourceArtifactCounts).reduce((sum, count) => sum + count, 0).toString()}
+            detail="Pulled from Galaxy"
+          />
           <MetricTile icon={Activity} label="Signals" value={totals.totalSignals.toString()} detail="Knowledge quality candidates" />
         </section>
 
@@ -234,6 +259,61 @@ export function App() {
               ))}
             </div>
           </Panel>
+        </section>
+
+        <section className="source-artifacts-band" id="source-artifacts">
+          <div className="detail-header">
+            <div>
+              <p className="eyebrow">Live Galaxy ingestion</p>
+              <h2>Source Artifacts</h2>
+              <p>Persisted categories, knowledge bases, and articles pulled from Galaxy. Product and module links stay unmapped until classification is built.</p>
+            </div>
+            <div className="artifact-filters" aria-label="Artifact type filters">
+              <SlidersHorizontal size={17} aria-hidden />
+              {artifactTypes.map((type) => (
+                <button
+                  type="button"
+                  key={type}
+                  className={artifactFilter === type ? "active" : ""}
+                  onClick={() => setArtifactFilter(type)}
+                >
+                  {type === "all" ? "All" : type}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="artifact-counts" aria-label="Source artifact counts">
+            {Object.entries(data.sourceArtifactCounts).map(([type, count]) => (
+              <span key={type}>
+                <strong>{count}</strong>
+                {type}
+              </span>
+            ))}
+          </div>
+
+          <div className="artifact-table">
+            {filteredArtifacts.length > 0 ? (
+              filteredArtifacts.map((artifact) => (
+                <article className="artifact-row" key={artifact.id}>
+                  <div>
+                    <strong>{artifact.title}</strong>
+                    <a href={artifact.sourceUrl} target="_blank" rel="noreferrer">
+                      {artifact.sourceUrl}
+                    </a>
+                  </div>
+                  <div className="artifact-meta">
+                    <span>{artifact.artifactType}</span>
+                    <span className={`mapping-pill ${artifact.mappingStatus}`}>{artifact.mappingStatus}</span>
+                    <span>{artifact.productId ?? "product unmapped"}</span>
+                    <span>{artifact.moduleId ?? "module unmapped"}</span>
+                  </div>
+                </article>
+              ))
+            ) : (
+              <p className="empty-note">No source artifacts are available yet. Run Galaxy ingestion to populate this view.</p>
+            )}
+          </div>
         </section>
 
         <section className="two-column">

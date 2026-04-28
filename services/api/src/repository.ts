@@ -33,6 +33,8 @@ export interface KnowledgeState {
   apiEndpointRegistry: ApiEndpointRegistryEntry[];
   managedConfigs: ManagedConfigRecord[];
   connectorConfigs: ConnectorConfigRecord[];
+  sourceArtifacts: SourceArtifactRecord[];
+  sourceArtifactCounts: Record<string, number>;
   stackedApps: typeof stackedApps;
   storageMode: "seed" | "postgres";
 }
@@ -71,6 +73,8 @@ export class KnowledgeRepository {
         apiEndpointRegistry,
         managedConfigs,
         connectorConfigs,
+        sourceArtifacts: [],
+        sourceArtifactCounts: {},
         stackedApps,
         storageMode: "seed"
       };
@@ -84,6 +88,8 @@ export class KnowledgeRepository {
       apiEndpointRegistry,
       managedConfigs,
       connectorConfigs: await this.getConnectorConfigs(),
+      sourceArtifacts: await this.getSourceArtifacts({ limit: 50 }),
+      sourceArtifactCounts: await this.getSourceArtifactCounts(),
       stackedApps,
       storageMode: "postgres"
     };
@@ -229,6 +235,136 @@ export class KnowledgeRepository {
     }));
   }
 
+  async getSourceArtifacts(filters: {
+    artifactType?: string | null;
+    mappingStatus?: SourceArtifactRecord["mappingStatus"] | null;
+    limit?: number;
+  } = {}): Promise<SourceArtifactRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+
+    if (filters.artifactType) {
+      values.push(filters.artifactType);
+      conditions.push(`artifact_type = $${values.length}`);
+    }
+
+    if (filters.mappingStatus) {
+      values.push(filters.mappingStatus);
+      conditions.push(`mapping_status = $${values.length}`);
+    }
+
+    values.push(Math.min(Math.max(filters.limit ?? 50, 1), 250));
+    const limitIndex = values.length;
+    const where = conditions.length > 0 ? `where ${conditions.join(" and ")}` : "";
+
+    const result = await this.pool.query<{
+      id: string;
+      connector_id: string;
+      source_family: SourceArtifactRecord["sourceFamily"];
+      product_id: ProductId | null;
+      module_id: string | null;
+      mapping_status: SourceArtifactRecord["mappingStatus"];
+      mapping_confidence: string | null;
+      source_url: string;
+      title: string;
+      artifact_type: SourceArtifactRecord["artifactType"];
+      raw: unknown;
+      discovered_at: Date;
+      last_fetched_at: Date;
+    }>(
+      `select id, connector_id, source_family, product_id, module_id, mapping_status, mapping_confidence,
+        source_url, title, artifact_type, raw, discovered_at, last_fetched_at
+       from source_artifacts
+       ${where}
+       order by last_fetched_at desc, title asc
+       limit $${limitIndex}`,
+      values
+    );
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      connectorId: row.connector_id,
+      sourceFamily: row.source_family,
+      productId: row.product_id,
+      moduleId: row.module_id,
+      mappingStatus: row.mapping_status,
+      mappingConfidence: row.mapping_confidence === null ? null : Number(row.mapping_confidence),
+      sourceUrl: row.source_url,
+      title: row.title,
+      artifactType: row.artifact_type,
+      raw: row.raw,
+      discoveredAt: row.discovered_at.toISOString(),
+      lastFetchedAt: row.last_fetched_at.toISOString()
+    }));
+  }
+
+  async getSourceArtifact(id: string): Promise<SourceArtifactRecord | null> {
+    if (!this.pool) {
+      return null;
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<{
+      id: string;
+      connector_id: string;
+      source_family: SourceArtifactRecord["sourceFamily"];
+      product_id: ProductId | null;
+      module_id: string | null;
+      mapping_status: SourceArtifactRecord["mappingStatus"];
+      mapping_confidence: string | null;
+      source_url: string;
+      title: string;
+      artifact_type: SourceArtifactRecord["artifactType"];
+      raw: unknown;
+      discovered_at: Date;
+      last_fetched_at: Date;
+    }>(
+      `select id, connector_id, source_family, product_id, module_id, mapping_status, mapping_confidence,
+        source_url, title, artifact_type, raw, discovered_at, last_fetched_at
+       from source_artifacts
+       where id = $1`,
+      [id]
+    );
+
+    const row = result.rows[0];
+    if (!row) {
+      return null;
+    }
+    return {
+      id: row.id,
+      connectorId: row.connector_id,
+      sourceFamily: row.source_family,
+      productId: row.product_id,
+      moduleId: row.module_id,
+      mappingStatus: row.mapping_status,
+      mappingConfidence: row.mapping_confidence === null ? null : Number(row.mapping_confidence),
+      sourceUrl: row.source_url,
+      title: row.title,
+      artifactType: row.artifact_type,
+      raw: row.raw,
+      discoveredAt: row.discovered_at.toISOString(),
+      lastFetchedAt: row.last_fetched_at.toISOString()
+    };
+  }
+
+  async getSourceArtifactCounts(): Promise<Record<string, number>> {
+    if (!this.pool) {
+      return {};
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<{ artifact_type: string; count: string }>(
+      "select artifact_type, count(*) from source_artifacts group by artifact_type order by artifact_type"
+    );
+
+    return Object.fromEntries(result.rows.map((row) => [row.artifact_type, Number(row.count)]));
+  }
+
   async createIngestionRun(connectorId: string): Promise<IngestionRunRecord> {
     const run: IngestionRunRecord = {
       id: `run-${Date.now()}`,
@@ -276,18 +412,23 @@ export class KnowledgeRepository {
     for (const artifact of artifacts) {
       await this.pool.query(
         `insert into source_artifacts (
-          id, connector_id, source_family, product_id, source_url, title, artifact_type, raw, discovered_at, last_fetched_at
-        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          id, connector_id, source_family, product_id, module_id, mapping_status, mapping_confidence,
+          source_url, title, artifact_type, raw, discovered_at, last_fetched_at
+        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
         on conflict (connector_id, source_url) do update set
           title = excluded.title,
           raw = excluded.raw,
           artifact_type = excluded.artifact_type,
-          last_fetched_at = excluded.last_fetched_at`,
+          last_fetched_at = excluded.last_fetched_at,
+          mapping_status = coalesce(source_artifacts.mapping_status, excluded.mapping_status)`,
         [
           artifact.id,
           artifact.connectorId,
           artifact.sourceFamily,
           artifact.productId,
+          artifact.moduleId,
+          artifact.mappingStatus,
+          artifact.mappingConfidence,
           artifact.sourceUrl,
           artifact.title,
           artifact.artifactType,

@@ -160,6 +160,9 @@ create table if not exists source_artifacts (
   connector_id text not null references connector_configs(id),
   source_family text not null,
   product_id text references products(id),
+  module_id text references product_modules(id),
+  mapping_status text not null default 'unmapped' check (mapping_status in ('unmapped', 'mapped', 'needs-review', 'ignored')),
+  mapping_confidence numeric(5, 4) check (mapping_confidence is null or (mapping_confidence >= 0 and mapping_confidence <= 1)),
   source_url text not null,
   title text not null,
   artifact_type text not null,
@@ -169,11 +172,16 @@ create table if not exists source_artifacts (
   unique (connector_id, source_url)
 );
 
+alter table source_artifacts add column if not exists module_id text references product_modules(id);
+alter table source_artifacts add column if not exists mapping_status text not null default 'unmapped';
+alter table source_artifacts add column if not exists mapping_confidence numeric(5, 4);
+
 create index if not exists relationship_records_from_idx on relationship_records(from_node_id);
 create index if not exists relationship_records_to_idx on relationship_records(to_node_id);
 create index if not exists evidence_records_product_idx on evidence_records(product_id);
 create index if not exists evidence_records_source_family_idx on evidence_records(source_family);
 create index if not exists quality_signals_product_idx on knowledge_quality_signals(product_id);
 create index if not exists source_artifacts_product_idx on source_artifacts(product_id);
+create index if not exists source_artifacts_mapping_idx on source_artifacts(mapping_status);
 create index if not exists source_artifacts_connector_idx on source_artifacts(connector_id);
 create index if not exists ingestion_runs_connector_idx on ingestion_runs(connector_id);
