@@ -26,6 +26,7 @@ import type {
   LinkGraphBuildRun,
   LinkRelationship,
   OntologySpine,
+  ProductAnswerRecord,
   SearchResultRecord,
   SemanticProcessingRun,
   SourceCoverageRecord,
@@ -37,6 +38,7 @@ import type {
   UserRole,
   UatEvidenceRecord
 } from "../../../packages/core/src/index.ts";
+import { buildCitedAnswer } from "./answerEngine.ts";
 import { buildChunksForArtifact } from "./chunker.ts";
 import { analyzeSemanticText, buildSemanticRecord, SEMANTIC_PROCESSOR_VERSION } from "./semanticProcessor.ts";
 
@@ -1188,6 +1190,7 @@ export class KnowledgeRepository {
           matchedRoles.length * 1.4 +
           matchedEntities.length * 1.25 +
           candidateHits * 0.8;
+        const relevanceHits = matchedTerms.length + matchedTopics.length + matchedIntents.length + matchedEntities.length + candidateHits;
         const ontologyScore = (filters.productId && chunk.productId === filters.productId ? 1 : 0) + (filters.branchId && chunk.branchId === filters.branchId ? 0.75 : 0);
         const confidenceScore = Number(row.confidence ?? 0) * 0.6;
         return {
@@ -1215,12 +1218,22 @@ export class KnowledgeRepository {
             semantic: Number(semanticScore.toFixed(4)),
             ontology: Number(ontologyScore.toFixed(4)),
             confidence: Number(confidenceScore.toFixed(4))
-          }
+          },
+          relevanceHits
         };
       })
-      .filter((result) => result.score > 0)
+      .filter((result) => result.relevanceHits > 0)
       .sort((left, right) => right.score - left.score || left.chunk.title.localeCompare(right.chunk.title))
+      .map(({ relevanceHits: _relevanceHits, ...result }) => result)
       .slice(0, Math.min(Math.max(filters.limit ?? 10, 1), 25));
+  }
+
+  async answerQuestion(
+    query: string,
+    filters: { productId?: ProductId | null; branchId?: BranchId | null; role?: UserRole | null; limit?: number } = {}
+  ): Promise<ProductAnswerRecord> {
+    const candidates = await this.searchChunks(query, { ...filters, limit: Math.max(filters.limit ?? 8, 8) });
+    return buildCitedAnswer(query, candidates, filters);
   }
 
   async chunkMappedArtifacts(): Promise<ChunkingRun> {

@@ -199,6 +199,20 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  if (path === "/api/answer" && request.method === "GET") {
+    sendJson(
+      response,
+      200,
+      await repository.answerQuestion(url.searchParams.get("q") ?? "", {
+        productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
+        branchId: url.searchParams.get("branchId") as BranchId | null,
+        role: url.searchParams.get("role") as UserRole | null,
+        limit: Number.parseInt(url.searchParams.get("limit") ?? "8", 10)
+      })
+    );
+    return;
+  }
+
   if (path === "/api/link-relationships" && request.method === "GET") {
     sendJson(response, 200, await repository.getRelationships({ limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10) }));
     return;

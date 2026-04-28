@@ -354,6 +354,48 @@ export interface SearchResultRecord {
   };
 }
 
+export interface AnswerCitationRecord {
+  id: string;
+  chunkId: string;
+  artifactId: string;
+  title: string;
+  sourceUrl: string;
+  productId: ProductId | null;
+  branchId: BranchId | null;
+  moduleId: string | null;
+  evidenceId: string;
+  evidenceTier: EvidenceTier;
+  confidence: number;
+  quote: string;
+  ontologyPath: string[];
+  ontologySpine: OntologySpine;
+}
+
+export interface ProductAnswerRecord {
+  query: string;
+  productId: ProductId | null;
+  branchId: BranchId | null;
+  role: UserRole | null;
+  answerStatus: "answered" | "low-confidence" | "no-evidence" | "conflict";
+  answer: string;
+  confidence: number;
+  uncertainty: string[];
+  citations: AnswerCitationRecord[];
+  evidenceSummary: {
+    citationCount: number;
+    strongestTier: EvidenceTier | null;
+    sourceBranches: BranchId[];
+    products: ProductId[];
+  };
+  retrieval: {
+    mode: "hybrid-semantic-v1";
+    semanticProcessorVersion: string;
+    embeddingStatus: "not-configured";
+    candidateCount: number;
+  };
+  generatedAt: string;
+}
+
 export interface SourceCoverageRecord {
   productId: ProductId;
   productLabel: string;
