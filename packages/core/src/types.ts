@@ -4,7 +4,11 @@ export type ProductId =
   | "merchandising-cloud"
   | "service-cloud"
   | "neto-by-maropost"
-  | "retail-express";
+  | "retail-express"
+  | "da-vinci-ai"
+  | "inboxaware"
+  | "jetsend"
+  | "retail-cloud";
 
 export type BranchId =
   | "help-articles"
@@ -113,6 +117,8 @@ export interface MaropostProduct {
   galaxyHubUrl: string;
   description: string;
   status: "seeded" | "configured" | "needs-review";
+  shellType: "core" | "legacy" | "pipeline";
+  visibilityStatus: "active" | "hidden";
   branches: ProductBranch[];
   modules: ProductModule[];
 }

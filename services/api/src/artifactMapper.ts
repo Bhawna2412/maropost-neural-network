@@ -14,7 +14,11 @@ const productAliases: Record<ProductId, string[]> = {
   "merchandising-cloud": ["merchandising cloud", "merchandising-cloud"],
   "service-cloud": ["service cloud", "service-cloud"],
   "neto-by-maropost": ["neto by maropost", "neto", "nito", "neto-by-maropost"],
-  "retail-express": ["retail express", "retail-express", "retail express by maropost"]
+  "retail-express": ["retail express", "retail-express", "retail express by maropost"],
+  "da-vinci-ai": ["da vinci ai", "davinci", "da-vinci-ai"],
+  inboxaware: ["inboxaware", "inbox aware"],
+  jetsend: ["jetsend", "jet send"],
+  "retail-cloud": ["retail cloud", "retail-cloud"]
 };
 
 const moduleAliases: Record<string, string[]> = {
@@ -36,6 +40,59 @@ const moduleAliases: Record<string, string[]> = {
   pos: ["pos", "register", "sale", "sales", "refund", "layby", "payment", "payments"],
   reporting: ["report", "reports", "reporting"]
 };
+
+const urlProductOverrides: Record<string, ProductId> = {
+  "/categories/da-vinci-ai": "da-vinci-ai",
+  "/categories/inboxaware": "inboxaware",
+  "/kb/inboxaware": "inboxaware",
+  "/categories/jetsend": "jetsend",
+  "/kb/jetsend": "jetsend",
+  "/categories/retail-cloud": "retail-cloud",
+  "/kb/help-articles": "retail-express",
+  "/kb/marketing-cloud": "marketing-cloud",
+  "/kb/marketing-cloud-releases": "marketing-cloud",
+  "/kb/commerce-cloud": "commerce-cloud",
+  "/kb/merchandising-cloud": "merchandising-cloud",
+  "/kb/service-cloud": "service-cloud",
+  "/kb/neto-by-maropost": "neto-by-maropost",
+  "/kb/neto-releases": "neto-by-maropost",
+  "/categories/neto-discussions": "neto-by-maropost",
+  "/categories/neto-ideas": "neto-by-maropost",
+  "/kb/retail-express": "retail-express",
+  "/kb/retail-express-releases": "retail-express"
+};
+
+const branchOverrides: Record<string, BranchId | null> = {
+  "/categories/da-vinci-ai": "help-articles",
+  "/categories/inboxaware": "help-articles",
+  "/kb/inboxaware": "help-articles",
+  "/categories/jetsend": "help-articles",
+  "/kb/jetsend": "help-articles",
+  "/categories/retail-cloud": "help-articles",
+  "/kb/help-articles": "help-articles",
+  "/kb/marketing-cloud": "help-articles",
+  "/kb/marketing-cloud-releases": "release-notes",
+  "/kb/commerce-cloud": "help-articles",
+  "/kb/merchandising-cloud": "help-articles",
+  "/kb/service-cloud": "help-articles",
+  "/kb/neto-by-maropost": "help-articles",
+  "/kb/neto-releases": "release-notes",
+  "/categories/neto-discussions": "community-discussions",
+  "/categories/neto-ideas": "product-ideas",
+  "/kb/retail-express": "help-articles",
+  "/kb/retail-express-releases": "release-notes"
+};
+
+const categoryXPaths = new Set([
+  "/categories/product-releases",
+  "/categories/reported-posts",
+  "/categories/resources"
+]);
+
+const globalPaths = new Set([
+  "/categories/ideas",
+  "/categories/news-announcements"
+]);
 
 interface BreadcrumbItem {
   name?: unknown;
@@ -181,30 +238,79 @@ const classifyOne = (artifact: SourceArtifactRecord): ArtifactMappingResult => {
     });
   }
 
-  if (sourcePath === "/categories/neto") {
+  if (categoryXPaths.has(sourcePath)) {
     return result(artifact, {
       productId: null,
       moduleId: null,
       branchId: null,
-      mappingScope: "review",
+      mappingScope: "global",
       mappingStatus: "needs-review",
-      mappingConfidence: null,
-      ontologyPath: ["Maropost", "Review Queue", artifact.title],
-      rationale: "Rejected exact invalid /categories/neto slug; expected Neto by Maropost hub."
+      mappingConfidence: 0.6,
+      ontologyPath: ["Maropost", "Category X", artifact.title],
+      rationale: "Mapped to Maropost Category X for deprecated or repurposed hub links."
+    });
+  }
+
+  if (globalPaths.has(sourcePath)) {
+    return result(artifact, {
+      productId: null,
+      moduleId: null,
+      branchId: sourcePath.includes("ideas") ? "product-ideas" : null,
+      mappingScope: "global",
+      mappingStatus: "mapped",
+      mappingConfidence: 0.7,
+      ontologyPath: ["Maropost", sourcePath.includes("ideas") ? "Idea Portal Hub" : "Global News", artifact.title],
+      rationale: "Mapped to Maropost root shell as global company-level content."
+    });
+  }
+
+  const overrideProductId = urlProductOverrides[sourcePath];
+  if (overrideProductId) {
+    const product = products.find((item) => item.id === overrideProductId);
+    const branchId = branchOverrides[sourcePath] ?? findBranch(breadcrumbText || text, artifact);
+    if (product) {
+      const [bestModule] = moduleScore(text, product);
+      const moduleId = bestModule && bestModule.score >= 2 ? bestModule.module.id : null;
+      return result(artifact, {
+        productId: product.id,
+        moduleId,
+        branchId,
+        mappingScope: "product",
+        mappingStatus: "mapped",
+        mappingConfidence: product.shellType === "core" ? 0.8 : 0.75,
+        ontologyPath: ["Maropost", product.label, ...(branchId ? [branchId] : []), artifact.title],
+        rationale: `Mapped by managed URL override to ${product.label} ${product.shellType} shell.`
+      });
+    }
+  }
+
+  if (sourcePath === "/categories/neto") {
+    return result(artifact, {
+      productId: "neto-by-maropost",
+      moduleId: null,
+      branchId: "help-articles",
+      mappingScope: "product",
+      mappingStatus: "needs-review",
+      mappingConfidence: 0.5,
+      ontologyPath: ["Maropost", "Neto by Maropost", "Review Queue", artifact.title],
+      rationale: "Exact /categories/neto slug preserved for review; expected Neto by Maropost canonical hub."
     });
   }
 
   const productMatch = findProductFromText(breadcrumbText || text);
   if (productMatch.invalidSlug) {
     return result(artifact, {
-      productId: null,
+      productId: productMatch.invalidSlug === "retail-cloud" ? "retail-cloud" : null,
       moduleId: null,
-      branchId: null,
+      branchId: productMatch.invalidSlug === "retail-cloud" ? "help-articles" : null,
       mappingScope: "review",
       mappingStatus: "needs-review",
-      mappingConfidence: null,
-      ontologyPath: ["Maropost", "Review Queue", artifact.title],
-      rationale: `Rejected legacy or invalid product slug: ${productMatch.invalidSlug}.`
+      mappingConfidence: 0.5,
+      ontologyPath:
+        productMatch.invalidSlug === "retail-cloud"
+          ? ["Maropost", "Retail Cloud", "Review Queue", artifact.title]
+          : ["Maropost", "Review Queue", artifact.title],
+      rationale: `Legacy or ambiguous slug routed to review queue: ${productMatch.invalidSlug}.`
     });
   }
 

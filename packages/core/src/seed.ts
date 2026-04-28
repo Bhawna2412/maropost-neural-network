@@ -92,6 +92,8 @@ export const products: MaropostProduct[] = [
     galaxyHubUrl: "https://galaxy.maropost.com/categories/commerce-cloud",
     description: "Commerce operations, storefront, orders, promotions, fulfillment, and catalog knowledge.",
     status: "seeded",
+    shellType: "core",
+    visibilityStatus: "active",
     branches: branchTemplate("commerce-cloud"),
     modules: [
       { id: "catalog", label: "Catalog", description: "Products, variants, categories, and merchandising data.", featureCount: 8, taskCount: 21, evidenceCount: 47, openSignals: 3 },
@@ -105,6 +107,8 @@ export const products: MaropostProduct[] = [
     galaxyHubUrl: "https://galaxy.maropost.com/categories/marketing-cloud",
     description: "Campaigns, journeys, segments, messages, analytics, and marketing automation.",
     status: "seeded",
+    shellType: "core",
+    visibilityStatus: "active",
     branches: branchTemplate("marketing-cloud"),
     modules: [
       { id: "campaigns", label: "Campaigns", description: "Email, SMS, journeys, sending rules, and approvals.", featureCount: 12, taskCount: 33, evidenceCount: 72, openSignals: 4 },
@@ -118,6 +122,8 @@ export const products: MaropostProduct[] = [
     galaxyHubUrl: "https://galaxy.maropost.com/categories/merchandising-cloud",
     description: "Search, merchandising rules, recommendations, product discovery, and optimization.",
     status: "seeded",
+    shellType: "core",
+    visibilityStatus: "active",
     branches: branchTemplate("merchandising-cloud"),
     modules: [
       { id: "search", label: "Search", description: "Search relevance, facets, synonyms, and ranking rules.", featureCount: 8, taskCount: 16, evidenceCount: 34, openSignals: 2 },
@@ -131,6 +137,8 @@ export const products: MaropostProduct[] = [
     galaxyHubUrl: "https://galaxy.maropost.com/categories/service-cloud",
     description: "Support workflows, cases, conversations, service operations, and customer context.",
     status: "seeded",
+    shellType: "core",
+    visibilityStatus: "active",
     branches: branchTemplate("service-cloud"),
     modules: [
       { id: "cases", label: "Cases", description: "Case lifecycle, queues, assignment, and resolution workflows.", featureCount: 10, taskCount: 24, evidenceCount: 52, openSignals: 5 },
@@ -144,6 +152,8 @@ export const products: MaropostProduct[] = [
     galaxyHubUrl: "https://galaxy.maropost.com/categories/neto-by-maropost",
     description: "Neto commerce, inventory, shipping, sales channels, and operational workflows.",
     status: "seeded",
+    shellType: "core",
+    visibilityStatus: "active",
     branches: branchTemplate("neto-by-maropost"),
     modules: [
       { id: "inventory", label: "Inventory", description: "Stock, warehouses, variants, and inventory synchronization.", featureCount: 13, taskCount: 31, evidenceCount: 68, openSignals: 4 },
@@ -157,11 +167,65 @@ export const products: MaropostProduct[] = [
     galaxyHubUrl: "https://galaxy.maropost.com/categories/retail-express",
     description: "POS, inventory, customers, payments, reporting, registers, and retail operations.",
     status: "seeded",
+    shellType: "core",
+    visibilityStatus: "active",
     branches: branchTemplate("retail-express"),
     modules: [
       { id: "pos", label: "POS", description: "Register workflows, sales, refunds, layby, payments, and staff operations.", featureCount: 14, taskCount: 38, evidenceCount: 86, openSignals: 8 },
       { id: "inventory", label: "Inventory", description: "Stock control, transfers, adjustments, and supplier workflows.", featureCount: 11, taskCount: 27, evidenceCount: 61, openSignals: 6 },
       { id: "reporting", label: "Reporting", description: "Sales, register, inventory, and operational reporting.", featureCount: 8, taskCount: 15, evidenceCount: 35, openSignals: 5 }
+    ]
+  },
+  {
+    id: "da-vinci-ai",
+    label: "Da Vinci AI",
+    galaxyHubUrl: "https://galaxy.maropost.com/categories/da-vinci-ai",
+    description: "Pipeline product shell for Da Vinci AI knowledge captured before public launch.",
+    status: "needs-review",
+    shellType: "pipeline",
+    visibilityStatus: "hidden",
+    branches: branchTemplate("da-vinci-ai"),
+    modules: [
+      { id: "ai-workflows", label: "AI Workflows", description: "Emerging AI product workflows, launch material, and support knowledge.", featureCount: 0, taskCount: 0, evidenceCount: 0, openSignals: 0 }
+    ]
+  },
+  {
+    id: "inboxaware",
+    label: "InboxAware",
+    galaxyHubUrl: "https://galaxy.maropost.com/categories/inboxaware",
+    description: "Legacy product shell for InboxAware knowledge maintained separately until consolidation.",
+    status: "needs-review",
+    shellType: "legacy",
+    visibilityStatus: "hidden",
+    branches: branchTemplate("inboxaware"),
+    modules: [
+      { id: "deliverability", label: "Deliverability", description: "Inbox placement, reputation, and deliverability workflows.", featureCount: 0, taskCount: 0, evidenceCount: 0, openSignals: 0 }
+    ]
+  },
+  {
+    id: "jetsend",
+    label: "JetSend",
+    galaxyHubUrl: "https://galaxy.maropost.com/categories/jetsend",
+    description: "Legacy product shell for JetSend knowledge maintained separately until consolidation.",
+    status: "needs-review",
+    shellType: "legacy",
+    visibilityStatus: "hidden",
+    branches: branchTemplate("jetsend"),
+    modules: [
+      { id: "messaging", label: "Messaging", description: "JetSend messaging, delivery, and integration knowledge.", featureCount: 0, taskCount: 0, evidenceCount: 0, openSignals: 0 }
+    ]
+  },
+  {
+    id: "retail-cloud",
+    label: "Retail Cloud",
+    galaxyHubUrl: "https://galaxy.maropost.com/categories/retail-cloud",
+    description: "Legacy retail product shell tracked separately to avoid data bleed into Retail Express.",
+    status: "needs-review",
+    shellType: "legacy",
+    visibilityStatus: "hidden",
+    branches: branchTemplate("retail-cloud"),
+    modules: [
+      { id: "retail-operations", label: "Retail Operations", description: "Legacy retail cloud operations and knowledge.", featureCount: 0, taskCount: 0, evidenceCount: 0, openSignals: 0 }
     ]
   }
 ];

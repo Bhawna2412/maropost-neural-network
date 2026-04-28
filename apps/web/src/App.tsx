@@ -80,7 +80,16 @@ export function App() {
   const [apiStatus, setApiStatus] = useState<"loading" | "connected" | "fallback">("loading");
   const [artifactFilter, setArtifactFilter] = useState<"all" | SourceArtifactRecord["artifactType"]>("all");
   const [mappingStatus, setMappingStatus] = useState<"idle" | "running" | "done" | "failed">("idle");
-  const selectedProduct = data.products.find((product) => product.id === selectedProductId) ?? data.products[0];
+  const activeProducts = useMemo(
+    () => data.products.filter((product) => product.visibilityStatus === "active"),
+    [data.products]
+  );
+  const hiddenProducts = useMemo(
+    () => data.products.filter((product) => product.visibilityStatus === "hidden"),
+    [data.products]
+  );
+  const selectedProduct =
+    activeProducts.find((product) => product.id === selectedProductId) ?? activeProducts[0] ?? data.products[0] ?? products[0]!;
 
   const loadBootstrap = useCallback(
     () => {
@@ -127,18 +136,18 @@ export function App() {
   };
 
   const totals = useMemo(() => {
-    const totalBranches = data.products.reduce((sum, product) => sum + product.branches.length, 0);
-    const totalModules = data.products.reduce((sum, product) => sum + product.modules.length, 0);
-    const totalEvidence = data.products.reduce(
+    const totalBranches = activeProducts.reduce((sum, product) => sum + product.branches.length, 0);
+    const totalModules = activeProducts.reduce((sum, product) => sum + product.modules.length, 0);
+    const totalEvidence = activeProducts.reduce(
       (sum, product) => sum + product.modules.reduce((moduleSum, module) => moduleSum + module.evidenceCount, 0),
       0
     );
-    const totalSignals = data.products.reduce(
+    const totalSignals = activeProducts.reduce(
       (sum, product) => sum + product.modules.reduce((moduleSum, module) => moduleSum + module.openSignals, 0),
       0
     );
     return { totalBranches, totalModules, totalEvidence, totalSignals };
-  }, [data.products]);
+  }, [activeProducts]);
 
   const selectedContext = useMemo(() => {
     const signals = data.qualitySignals.filter((signal) => signal.productId === selectedProduct.id);
@@ -228,7 +237,12 @@ export function App() {
         </section>
 
         <section className="metric-grid" aria-label="Platform metrics">
-          <MetricTile icon={Boxes} label="Products" value={data.products.length.toString()} detail="Primary clouds" />
+          <MetricTile
+            icon={Boxes}
+            label="Products"
+            value={activeProducts.length.toString()}
+            detail={`${hiddenProducts.length} hidden shells managed by admin`}
+          />
           <MetricTile icon={GitBranch} label="Branches" value={totals.totalBranches.toString()} detail="Universal source branches" />
           <MetricTile
             icon={Database}
@@ -240,7 +254,7 @@ export function App() {
         </section>
 
         <section className="product-grid" aria-label="Products">
-          {data.products.map((product) => (
+          {activeProducts.map((product) => (
             <ProductCard
               key={product.id}
               product={product}
@@ -373,6 +387,27 @@ export function App() {
             </div>
           </Panel>
 
+          <Panel title="Product Shell Inventory" icon={Boxes}>
+            <div className="record-list">
+              {hiddenProducts.map((product) => (
+                <article className="record-row" key={product.id}>
+                  <div>
+                    <strong>{product.label}</strong>
+                    <span>{product.galaxyHubUrl}</span>
+                  </div>
+                  <div className="record-meta">
+                    <span>{product.shellType}</span>
+                    <span>{product.visibilityStatus}</span>
+                    <span>{product.branches.length} branches</span>
+                  </div>
+                </article>
+              ))}
+              {hiddenProducts.length === 0 && <p className="empty-note">No hidden product shells are configured.</p>}
+            </div>
+          </Panel>
+        </section>
+
+        <section className="two-column">
           <Panel title="Vanilla API v2 Registry" icon={Braces}>
             <div className="endpoint-list">
               {data.apiEndpointRegistry.map((endpoint) => (

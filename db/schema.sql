@@ -7,9 +7,14 @@ create table if not exists products (
   galaxy_hub_url text not null,
   description text not null,
   status text not null check (status in ('seeded', 'configured', 'needs-review')),
+  shell_type text not null default 'core' check (shell_type in ('core', 'legacy', 'pipeline')),
+  visibility_status text not null default 'active' check (visibility_status in ('active', 'hidden')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table products add column if not exists shell_type text not null default 'core';
+alter table products add column if not exists visibility_status text not null default 'active';
 
 create table if not exists product_branches (
   id text primary key,

@@ -110,7 +110,9 @@ export class KnowledgeRepository {
       galaxy_hub_url: string;
       description: string;
       status: MaropostProduct["status"];
-    }>("select id, label, galaxy_hub_url, description, status from products order by label");
+      shell_type: MaropostProduct["shellType"];
+      visibility_status: MaropostProduct["visibilityStatus"];
+    }>("select id, label, galaxy_hub_url, description, status, shell_type, visibility_status from products order by label");
 
     const branchRows = await this.pool.query<{
       product_id: ProductId;
@@ -146,6 +148,8 @@ export class KnowledgeRepository {
       galaxyHubUrl: product.galaxy_hub_url,
       description: product.description,
       status: product.status,
+      shellType: product.shell_type,
+      visibilityStatus: product.visibility_status,
       branches: branchRows.rows
         .filter((branch) => branch.product_id === product.id)
         .map((branch) => ({
@@ -523,11 +527,20 @@ export class KnowledgeRepository {
 
     for (const product of products) {
       await this.pool.query(
-        `insert into products (id, label, galaxy_hub_url, description, status)
-         values ($1, $2, $3, $4, $5)
+        `insert into products (id, label, galaxy_hub_url, description, status, shell_type, visibility_status)
+         values ($1, $2, $3, $4, $5, $6, $7)
          on conflict (id) do update set label = excluded.label, galaxy_hub_url = excluded.galaxy_hub_url,
-         description = excluded.description, status = excluded.status, updated_at = now()`,
-        [product.id, product.label, product.galaxyHubUrl, product.description, product.status]
+         description = excluded.description, status = excluded.status, shell_type = excluded.shell_type,
+         visibility_status = excluded.visibility_status, updated_at = now()`,
+        [
+          product.id,
+          product.label,
+          product.galaxyHubUrl,
+          product.description,
+          product.status,
+          product.shellType,
+          product.visibilityStatus
+        ]
       );
 
       for (const branch of product.branches) {
