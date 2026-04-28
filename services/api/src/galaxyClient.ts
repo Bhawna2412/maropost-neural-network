@@ -85,6 +85,48 @@ const flattenNavigation = (records: unknown[]): NavigationNode[] => {
   return flattened;
 };
 
+const withoutNestedChildren = (record: Record<string, unknown>) => ({
+  ...record,
+  children: Array.isArray(record.children)
+    ? record.children
+        .map((child) => objectRecord(child))
+        .filter((child): child is Record<string, unknown> => child !== null)
+        .map((child) => ({
+          categoryID: child.categoryID ?? child.id,
+          name: child.name ?? child.title,
+          url: child.url,
+          parentCategoryID: child.parentCategoryID
+        }))
+    : []
+});
+
+const flattenCategoryRecords = (records: unknown[]) => {
+  const flattened: Record<string, unknown>[] = [];
+  const seen = new Set<string>();
+
+  const visit = (record: unknown) => {
+    const category = objectRecord(record);
+    if (!category) {
+      return;
+    }
+
+    const categoryID = idValue(category.categoryID ?? category.id);
+    const url = typeof category.url === "string" ? category.url : null;
+    const key = url ?? (categoryID === null ? JSON.stringify(category) : String(categoryID));
+    if (!seen.has(key)) {
+      seen.add(key);
+      flattened.push(withoutNestedChildren(category));
+    }
+
+    if (Array.isArray(category.children)) {
+      category.children.forEach(visit);
+    }
+  };
+
+  records.forEach(visit);
+  return flattened;
+};
+
 const breadcrumbsFromRecord = (record: Record<string, unknown>) =>
   Array.isArray(record.breadcrumbs)
     ? record.breadcrumbs
@@ -118,7 +160,8 @@ export class GalaxyClient {
     for (const target of targets) {
       const payload = await this.fetchJson<GalaxyListResponse | unknown[]>(config.baseUrl, target.path);
       const records = listFromResponse(payload);
-      targetRecords.set(target.path, records);
+      const discoveredRecords = target.type === "category" ? flattenCategoryRecords(records) : records;
+      targetRecords.set(target.path, discoveredRecords);
     }
 
     const knowledgeBaseNavigations = await this.fetchKnowledgeBaseNavigations(

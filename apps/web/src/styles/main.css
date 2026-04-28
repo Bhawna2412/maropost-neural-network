@@ -925,6 +925,23 @@ h2 {
   border-radius: 999px;
 }
 
+.mini-action {
+  min-height: 24px;
+  padding: 4px 8px;
+  color: #ffffff;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mini-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .severity {
   min-width: 68px;
   padding: 6px 8px;

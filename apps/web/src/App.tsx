@@ -99,6 +99,7 @@ export function App() {
   const [artifactFilter, setArtifactFilter] = useState<"all" | SourceArtifactRecord["artifactType"]>("all");
   const [mappingStatus, setMappingStatus] = useState<"idle" | "running" | "done" | "failed">("idle");
   const [chunkingStatus, setChunkingStatus] = useState<"idle" | "running" | "done" | "failed">("idle");
+  const [pipelineStatus, setPipelineStatus] = useState<Record<string, "idle" | "running" | "done" | "failed">>({});
   const [reviewArtifacts, setReviewArtifacts] = useState<SourceArtifactRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResultRecord[]>([]);
@@ -203,6 +204,20 @@ export function App() {
         setSearchStatus("done");
       })
       .catch(() => setSearchStatus("failed"));
+  };
+
+  const runConnectorPipeline = (connectorId: string) => {
+    setPipelineStatus((current) => ({ ...current, [connectorId]: "running" }));
+    fetch(`${apiBaseUrl}/api/ingestion/connectors/${connectorId}/pipeline`, { method: "POST" })
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`Pipeline returned ${response.status}`);
+        }
+        return response.json();
+      })
+      .then(() => loadBootstrap().promise)
+      .then(() => setPipelineStatus((current) => ({ ...current, [connectorId]: "done" })))
+      .catch(() => setPipelineStatus((current) => ({ ...current, [connectorId]: "failed" })));
   };
 
   const totals = useMemo(() => {
@@ -652,6 +667,14 @@ export function App() {
                   <div className="record-meta">
                     <span>{connector.state}</span>
                     <span>{connector.lastStatus}</span>
+                    <button
+                      type="button"
+                      className="mini-action"
+                      onClick={() => runConnectorPipeline(connector.id)}
+                      disabled={!connector.enabled || pipelineStatus[connector.id] === "running"}
+                    >
+                      {pipelineStatus[connector.id] === "running" ? "Running" : "Pipeline"}
+                    </button>
                   </div>
                 </article>
               ))}

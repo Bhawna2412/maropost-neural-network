@@ -221,6 +221,39 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  const pipelineMatch = path.match(/^\/api\/ingestion\/connectors\/([^/]+)\/pipeline$/);
+  if (pipelineMatch && request.method === "POST") {
+    const connector = state.connectorConfigs.find((config) => config.id === pipelineMatch[1]);
+    if (!connector) {
+      sendJson(response, 404, { error: "Connector not found" });
+      return;
+    }
+
+    const run = await repository.createIngestionRun(connector.id);
+    try {
+      const artifacts = await galaxyClient.discover(connector);
+      run.discoveredCount = artifacts.length;
+      run.storedCount = await repository.storeSourceArtifacts(artifacts);
+      run.status = artifacts.length > 0 ? "success" : "warning";
+      run.finishedAt = new Date().toISOString();
+      const finishedRun = await repository.finishIngestionRun(run);
+      const classifyRun = classifyArtifacts(await repository.getSourceArtifacts({ limit: 250 }));
+      const updated = await repository.updateArtifactMappings(classifyRun.results);
+      const chunkingRun = await repository.chunkMappedArtifacts();
+      sendJson(response, 200, {
+        run: finishedRun,
+        classify: { ...classifyRun, updated },
+        chunking: chunkingRun
+      });
+    } catch (error) {
+      run.status = "failed";
+      run.finishedAt = new Date().toISOString();
+      run.error = error instanceof Error ? error.message : "Unknown ingestion error";
+      sendJson(response, 502, { run: await repository.finishIngestionRun(run), error: run.error });
+    }
+    return;
+  }
+
   sendJson(response, 404, { error: "Route not found", path });
 };
 
