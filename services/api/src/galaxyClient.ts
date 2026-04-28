@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ConnectorConfigRecord, SourceArtifactRecord } from "../../../packages/core/src/index.ts";
 
 interface GalaxyListResponse {
@@ -34,6 +35,9 @@ const urlFromRecord = (baseUrl: string, path: string, record: unknown, fallback:
   return `${baseUrl}${path}#${encodeURIComponent(String(candidate.id ?? candidate.urlCode ?? fallback))}`;
 };
 
+const artifactId = (connectorId: string, artifactType: string, sourceUrl: string) =>
+  `${connectorId}-${artifactType}-${createHash("sha256").update(sourceUrl).digest("hex").slice(0, 24)}`;
+
 export class GalaxyClient {
   constructor(private readonly token = process.env.GALAXY_BEARER_TOKEN) {}
 
@@ -57,7 +61,7 @@ export class GalaxyClient {
         const title = titleFromRecord(record, `${config.label} ${target.type} ${index + 1}`);
         const sourceUrl = urlFromRecord(config.baseUrl, target.path, record, `${target.type}-${index + 1}`);
         artifacts.push({
-          id: `${config.id}-${target.type}-${Buffer.from(sourceUrl).toString("base64url").slice(0, 32)}`,
+          id: artifactId(config.id, target.type, sourceUrl),
           connectorId: config.id,
           sourceFamily: config.sourceFamily,
           productId: null,
