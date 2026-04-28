@@ -4,7 +4,7 @@ Maropost Neural Network is the core Product Knowledge Operating System for Marop
 
 ## Current Build
 
-This first implementation adds:
+This implementation adds:
 
 - React + Vite + TypeScript product shell.
 - Seeded six-product Maropost hierarchy.
@@ -14,16 +14,48 @@ This first implementation adds:
 - Vanilla API v2 registry seed.
 - Admin-managed configuration seed.
 - Knowledge quality signal seed.
-- Initial Postgres schema contract in `db/schema.sql`.
+- API-backed bootstrap endpoint for the web app.
+- Optional Postgres persistence with schema initialization from `db/schema.sql`.
+- Galaxy connector foundation for categories, knowledge bases, and articles.
+- Docker Compose Postgres for local development.
 
 ## Run Locally
 
 ```bash
 npm install
+cp .env.example .env
+npm run db:up
+npm run dev:api
+```
+
+In another terminal:
+
+```bash
 npm run dev
 ```
 
-Then open the printed localhost URL.
+Then open the printed localhost URL. By default the API runs at `http://127.0.0.1:4311` when `PORT=4311` is set in `.env`.
+
+## Local Environment
+
+Add your private Galaxy token to `.env`:
+
+```bash
+GALAXY_BEARER_TOKEN=your_token_here
+```
+
+The default local Postgres URL is:
+
+```bash
+DATABASE_URL=postgres://maropost:maropost_local_password@127.0.0.1:5433/maropost_neural_network
+```
+
+Useful commands:
+
+- `npm run db:up`: start local Postgres.
+- `npm run db:down`: stop and remove the local Postgres container.
+- `npm run db:logs`: follow Postgres logs.
+- `npm run dev:api`: start the API and initialize schema when `DATABASE_URL` is present.
 
 ## Important Files
 
@@ -31,4 +63,6 @@ Then open the printed localhost URL.
 - `apps/web/src/data/knowledgeSeed.ts`: seeded product knowledge data.
 - `packages/core/src/types.ts`: shared ontology and evidence types.
 - `db/schema.sql`: first storage contract.
+- `docker-compose.yml`: local Postgres service.
+- `.env.example`: local environment template.
 - `.planning/`: project planning artifacts.
