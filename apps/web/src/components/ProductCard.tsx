@@ -3,20 +3,24 @@ import type { MaropostProduct } from "@maropost/core";
 
 interface ProductCardProps {
   product: MaropostProduct;
+  selected?: boolean;
+  onSelect?: () => void;
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, selected = false, onSelect }: ProductCardProps) {
   const configuredBranches = product.branches.filter((branch) => branch.configured).length;
   const warningBranches = product.branches.filter((branch) => branch.health === "warning").length;
 
   return (
-    <article className="product-card">
+    <article className={`product-card ${selected ? "selected" : ""}`}>
       <header>
         <div>
           <span className="status-pill">{product.status}</span>
           <h2>{product.label}</h2>
         </div>
-        <ArrowRight size={20} aria-hidden />
+        <button type="button" className="icon-action" onClick={onSelect} aria-label={`Open ${product.label}`}>
+          <ArrowRight size={20} aria-hidden />
+        </button>
       </header>
 
       <p>{product.description}</p>

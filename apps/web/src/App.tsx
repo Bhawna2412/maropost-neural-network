@@ -16,10 +16,12 @@ import {
   Sparkles,
   TestTubeDiagonal
 } from "lucide-react";
+import { useMemo, useState } from "react";
 import { apiEndpointRegistry, galaxyRoot, managedConfigs, products, qualitySignals, uatEvidence } from "./data/knowledgeSeed";
 import { ProductCard } from "./components/ProductCard";
 import { MetricTile } from "./components/MetricTile";
 import { Panel } from "./components/Panel";
+import type { MaropostProduct, ProductId } from "@maropost/core";
 
 const totalBranches = products.reduce((sum, product) => sum + product.branches.length, 0);
 const totalModules = products.reduce((sum, product) => sum + product.modules.length, 0);
@@ -33,6 +35,15 @@ const totalSignals = products.reduce(
 );
 
 export function App() {
+  const [selectedProductId, setSelectedProductId] = useState<ProductId>("retail-express");
+  const selectedProduct = products.find((product) => product.id === selectedProductId) ?? products[0];
+
+  const selectedContext = useMemo(() => {
+    const signals = qualitySignals.filter((signal) => signal.productId === selectedProduct.id);
+    const evidence = uatEvidence.filter((record) => record.productId === selectedProduct.id);
+    return { signals, evidence };
+  }, [selectedProduct]);
+
   return (
     <main className="app-shell">
       <aside className="sidebar" aria-label="Primary navigation">
@@ -106,9 +117,16 @@ export function App() {
 
         <section className="product-grid" aria-label="Products">
           {products.map((product) => (
-            <ProductCard key={product.id} product={product} />
+            <ProductCard
+              key={product.id}
+              product={product}
+              selected={product.id === selectedProduct.id}
+              onSelect={() => setSelectedProductId(product.id)}
+            />
           ))}
         </section>
+
+        <ProductDetail product={selectedProduct} evidence={selectedContext.evidence} signals={selectedContext.signals} />
 
         <section className="two-column">
           <Panel id="evidence" title="UAT Evidence Core" icon={TestTubeDiagonal}>
@@ -212,5 +230,125 @@ export function App() {
         </section>
       </section>
     </main>
+  );
+}
+
+interface ProductDetailProps {
+  product: MaropostProduct;
+  evidence: typeof uatEvidence;
+  signals: typeof qualitySignals;
+}
+
+function ProductDetail({ product, evidence, signals }: ProductDetailProps) {
+  const branchWarnings = product.branches.filter((branch) => branch.health !== "healthy").length;
+  const moduleEvidenceCount = product.modules.reduce((sum, module) => sum + module.evidenceCount, 0);
+
+  return (
+    <section className="product-detail" aria-label={`${product.label} intelligence detail`}>
+      <div className="detail-header">
+        <div>
+          <p className="eyebrow">Selected product intelligence</p>
+          <h2>{product.label}</h2>
+          <p>{product.description}</p>
+        </div>
+        <a href={product.galaxyHubUrl} target="_blank" rel="noreferrer">
+          <Link2 size={17} aria-hidden />
+          Galaxy hub
+        </a>
+      </div>
+
+      <div className="detail-stats" aria-label="Selected product stats">
+        <span>{product.branches.length} branches</span>
+        <span>{product.modules.length} modules</span>
+        <span>{moduleEvidenceCount} evidence refs</span>
+        <span>{branchWarnings} branch reviews</span>
+      </div>
+
+      <div className="detail-grid">
+        <div className="detail-section">
+          <div className="detail-title">
+            <GitBranch size={17} aria-hidden />
+            <strong>Source Branches</strong>
+          </div>
+          <div className="branch-list">
+            {product.branches.map((branch) => (
+              <article className="branch-row" key={branch.id}>
+                <div>
+                  <strong>{branch.label}</strong>
+                  <span>{branch.purpose}</span>
+                </div>
+                <div className={`health-dot ${branch.health}`}>{branch.health}</div>
+              </article>
+            ))}
+          </div>
+        </div>
+
+        <div className="detail-section">
+          <div className="detail-title">
+            <Boxes size={17} aria-hidden />
+            <strong>Modules, Features, Tasks</strong>
+          </div>
+          <div className="module-table">
+            {product.modules.map((module) => (
+              <article className="module-row" key={module.id}>
+                <div>
+                  <strong>{module.label}</strong>
+                  <span>{module.description}</span>
+                </div>
+                <div className="module-counts">
+                  <span>{module.featureCount} features</span>
+                  <span>{module.taskCount} tasks</span>
+                  <span>{module.openSignals} signals</span>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+
+        <div className="detail-section">
+          <div className="detail-title">
+            <TestTubeDiagonal size={17} aria-hidden />
+            <strong>UAT Evidence Records</strong>
+          </div>
+          {evidence.length > 0 ? (
+            <div className="branch-list">
+              {evidence.map((record) => (
+                <article className="branch-row" key={record.id}>
+                  <div>
+                    <strong>{record.feature}</strong>
+                    <span>{record.task} · {record.uiPath}</span>
+                  </div>
+                  <div className="health-dot warning">{record.result}</div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="empty-note">No UAT records have been captured for this product yet.</p>
+          )}
+        </div>
+
+        <div className="detail-section">
+          <div className="detail-title">
+            <FileSearch size={17} aria-hidden />
+            <strong>Gap Candidates</strong>
+          </div>
+          {signals.length > 0 ? (
+            <div className="branch-list">
+              {signals.map((signal) => (
+                <article className="branch-row" key={signal.id}>
+                  <div>
+                    <strong>{signal.label}</strong>
+                    <span>{signal.type.replaceAll("-", " ")} · {signal.sourceCount} sources</span>
+                  </div>
+                  <div className={`severity ${signal.severity}`}>{signal.severity}</div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="empty-note">No quality signals are open for this product in the seed model.</p>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }
