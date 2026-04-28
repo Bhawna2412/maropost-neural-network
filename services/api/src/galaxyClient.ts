@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { apiEndpointRegistry } from "../../../packages/core/src/index.ts";
-import type { ConnectorConfigRecord, SourceArtifactRecord } from "../../../packages/core/src/index.ts";
+import type { BranchId, ConnectorConfigRecord, OntologySpine, SourceArtifactRecord } from "../../../packages/core/src/index.ts";
 
 interface GalaxyListResponse {
   data?: unknown[];
@@ -69,6 +69,29 @@ const contentHash = (artifact: { title: string; sourceUrl: string; artifactType:
   createHash("sha256")
     .update(JSON.stringify({ title: artifact.title, sourceUrl: artifact.sourceUrl, artifactType: artifact.artifactType, raw: artifact.raw }))
     .digest("hex");
+
+const initialSpine = (artifact: {
+  id: string;
+  title: string;
+  sourceUrl: string;
+  productId: null;
+  branchId: BranchId | null;
+  moduleId: null;
+  ontologyPath: string[];
+}): OntologySpine => ({
+  root: "Maropost",
+  product: null,
+  branch: artifact.branchId ? { id: artifact.branchId, label: artifact.branchId } : null,
+  module: null,
+  feature: null,
+  task: null,
+  folder: { path: [] },
+  article: { id: artifact.id, title: artifact.title, url: artifact.sourceUrl },
+  section: null,
+  chunk: null,
+  evidence: null,
+  path: artifact.ontologyPath.length > 0 ? artifact.ontologyPath : ["Maropost", artifact.title]
+});
 
 const idValue = (value: unknown): number | string | null =>
   typeof value === "number" || typeof value === "string" ? value : null;
@@ -193,8 +216,10 @@ export class GalaxyClient {
         const title = titleFromRecord(enrichedRecord, `${config.label} ${target.type} ${index + 1}`);
         const sourceUrl = urlFromRecord(config.baseUrl, target.path, enrichedRecord, `${target.type}-${index + 1}`);
         const hash = contentHash({ title, sourceUrl, artifactType: target.type, raw: enrichedRecord });
+        const id = artifactId(config.id, target.type, sourceUrl);
+        const ontologyPath = ["Maropost", title];
         artifacts.push({
-          id: artifactId(config.id, target.type, sourceUrl),
+          id,
           connectorId: config.id,
           sourceFamily: config.sourceFamily,
           productId: null,
@@ -204,7 +229,7 @@ export class GalaxyClient {
           mappingStatus: "unmapped",
           mappingConfidence: null,
           mappingRationale: null,
-          ontologyPath: [],
+          ontologyPath,
           sourceUrl,
           title,
           artifactType: target.type,
@@ -212,6 +237,7 @@ export class GalaxyClient {
           contentHash: hash,
           artifactVersion: 1,
           contentChangedAt: discoveredAt,
+          ontologySpine: initialSpine({ id, title, sourceUrl, productId: null, branchId: null, moduleId: null, ontologyPath }),
           discoveredAt,
           lastFetchedAt: discoveredAt
         });
@@ -226,6 +252,8 @@ export class GalaxyClient {
     return apiEndpointRegistry.map((endpoint) => {
       const sourceUrl = `${config.baseUrl.replace(/\/$/, "")}${endpoint.path}`;
       const title = `${endpoint.method} ${endpoint.path}`;
+      const id = artifactId(config.id, "api-response", sourceUrl);
+      const ontologyPath = ["Maropost", "API Documentation", endpoint.group, title];
       const raw = {
         ...endpoint,
         name: title,
@@ -241,7 +269,7 @@ export class GalaxyClient {
       };
       const hash = contentHash({ title, sourceUrl, artifactType: "api-response", raw });
       return {
-        id: artifactId(config.id, "api-response", sourceUrl),
+        id,
         connectorId: config.id,
         sourceFamily: config.sourceFamily,
         productId: null,
@@ -251,7 +279,7 @@ export class GalaxyClient {
         mappingStatus: "unmapped",
         mappingConfidence: null,
         mappingRationale: null,
-        ontologyPath: [],
+        ontologyPath,
         sourceUrl,
         title,
         artifactType: "api-response",
@@ -259,6 +287,7 @@ export class GalaxyClient {
         contentHash: hash,
         artifactVersion: 1,
         contentChangedAt: discoveredAt,
+        ontologySpine: initialSpine({ id, title, sourceUrl, productId: null, branchId: "api-documentation", moduleId: null, ontologyPath }),
         discoveredAt,
         lastFetchedAt: discoveredAt
       };

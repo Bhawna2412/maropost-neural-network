@@ -183,6 +183,7 @@ create table if not exists source_artifacts (
   content_hash text not null default '',
   artifact_version integer not null default 1,
   content_changed_at timestamptz,
+  ontology_spine jsonb not null default '{}'::jsonb,
   discovered_at timestamptz not null default now(),
   last_fetched_at timestamptz not null default now(),
   unique (connector_id, source_url)
@@ -197,6 +198,7 @@ create table if not exists source_artifact_versions (
   artifact_type text not null,
   source_url text not null,
   raw jsonb not null default '{}'::jsonb,
+  ontology_spine jsonb not null default '{}'::jsonb,
   captured_at timestamptz not null default now(),
   unique (artifact_id, content_hash)
 );
@@ -214,6 +216,7 @@ create table if not exists artifact_chunks (
   evidence_id text not null references evidence_records(id),
   source_url text not null,
   ontology_path jsonb not null default '[]'::jsonb,
+  ontology_spine jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   unique (artifact_id, chunk_index)
 );
@@ -228,6 +231,9 @@ alter table source_artifacts add column if not exists ontology_path jsonb not nu
 alter table source_artifacts add column if not exists content_hash text not null default '';
 alter table source_artifacts add column if not exists artifact_version integer not null default 1;
 alter table source_artifacts add column if not exists content_changed_at timestamptz;
+alter table source_artifacts add column if not exists ontology_spine jsonb not null default '{}'::jsonb;
+alter table source_artifact_versions add column if not exists ontology_spine jsonb not null default '{}'::jsonb;
+alter table artifact_chunks add column if not exists ontology_spine jsonb not null default '{}'::jsonb;
 
 create index if not exists artifact_chunks_artifact_idx on artifact_chunks(artifact_id);
 create index if not exists artifact_chunks_product_idx on artifact_chunks(product_id);

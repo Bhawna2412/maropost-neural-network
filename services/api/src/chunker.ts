@@ -91,6 +91,12 @@ export const buildChunksForArtifact = (artifact: SourceArtifactRecord): Knowledg
   const parts = chunkText(text);
   return parts.map((content, index) => {
     const id = chunkId(artifact.id, index, content);
+    const ontologySpine = {
+      ...artifact.ontologySpine,
+      section: { id: `${id}-section`, title: index === 0 ? artifact.title : `${artifact.title} (${index + 1})` },
+      chunk: { id, index, title: index === 0 ? artifact.title : `${artifact.title} (${index + 1})` },
+      evidence: { id: `evidence-${id}` }
+    };
     return {
       id,
       artifactId: artifact.id,
@@ -104,6 +110,7 @@ export const buildChunksForArtifact = (artifact: SourceArtifactRecord): Knowledg
       evidenceId: `evidence-${id}`,
       sourceUrl: artifact.sourceUrl,
       ontologyPath: artifact.ontologyPath,
+      ontologySpine,
       createdAt: new Date().toISOString()
     };
   });

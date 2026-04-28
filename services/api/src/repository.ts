@@ -24,6 +24,7 @@ import type {
   ChunkingRun,
   LinkGraphBuildRun,
   LinkRelationship,
+  OntologySpine,
   SearchResultRecord,
   SourceCoverageRecord,
   SourceArtifactRecord,
@@ -125,6 +126,9 @@ const relationshipTypeForUrl = (url: string, artifact: SourceArtifactRecord, tar
   }
   return "suggested_next_step";
 };
+
+const spineFromValue = (value: unknown) =>
+  value && typeof value === "object" && "root" in value ? (value as OntologySpine) : null;
 
 export interface KnowledgeState {
   galaxyRoot: string;
@@ -293,6 +297,50 @@ export class KnowledgeRepository {
     }));
   }
 
+  private async buildOntologySpine(
+    artifact: Pick<SourceArtifactRecord, "id" | "productId" | "branchId" | "moduleId" | "ontologyPath" | "title" | "sourceUrl">,
+    detail: { chunkId?: string | null; chunkIndex?: number | null; chunkTitle?: string | null; evidenceId?: string | null; sectionTitle?: string | null } = {}
+  ): Promise<OntologySpine> {
+    const products = await this.getProducts();
+    const product = artifact.productId ? products.find((item) => item.id === artifact.productId) ?? null : null;
+    const branch = product && artifact.branchId ? product.branches.find((item) => item.id === artifact.branchId) ?? null : null;
+    const module = product && artifact.moduleId ? product.modules.find((item) => item.id === artifact.moduleId) ?? null : null;
+    const folderPath = artifact.ontologyPath.slice(3, -1).filter(Boolean);
+    const article = {
+      id: artifact.id,
+      title: artifact.title,
+      url: artifact.sourceUrl
+    };
+    const section =
+      detail.sectionTitle || detail.chunkIndex !== null
+        ? {
+            id: detail.chunkId ? `${detail.chunkId}-section` : `${artifact.id}-section`,
+            title: detail.sectionTitle ?? detail.chunkTitle ?? artifact.title
+          }
+        : null;
+    const chunk = detail.chunkId
+      ? {
+          id: detail.chunkId,
+          index: detail.chunkIndex ?? 0,
+          title: detail.chunkTitle ?? artifact.title
+        }
+      : null;
+    return {
+      root: "Maropost",
+      product: product ? { id: product.id, label: product.label } : null,
+      branch: branch ? { id: branch.id, label: branch.label } : artifact.branchId ? { id: artifact.branchId, label: artifact.branchId } : null,
+      module: module ? { id: module.id, label: module.label } : artifact.moduleId ? { id: artifact.moduleId, label: artifact.moduleId } : null,
+      feature: null,
+      task: null,
+      folder: { path: folderPath },
+      article,
+      section,
+      chunk,
+      evidence: detail.evidenceId ? { id: detail.evidenceId } : null,
+      path: artifact.ontologyPath.length > 0 ? artifact.ontologyPath : ["Maropost", artifact.title]
+    };
+  }
+
   async getConnectorConfigs(): Promise<ConnectorConfigRecord[]> {
     if (!this.pool) {
       return connectorConfigs;
@@ -405,12 +453,13 @@ export class KnowledgeRepository {
       content_hash: string;
       artifact_version: number;
       content_changed_at: Date | null;
+      ontology_spine: unknown;
       discovered_at: Date;
       last_fetched_at: Date;
     }>(
       `select id, connector_id, source_family, product_id, module_id, branch_id, mapping_scope, mapping_status,
         mapping_confidence, mapping_rationale, ontology_path,
-        source_url, title, artifact_type, raw, content_hash, artifact_version, content_changed_at, discovered_at, last_fetched_at
+        source_url, title, artifact_type, raw, content_hash, artifact_version, content_changed_at, ontology_spine, discovered_at, last_fetched_at
        from source_artifacts
        ${where}
        order by last_fetched_at desc, title asc
@@ -418,33 +467,41 @@ export class KnowledgeRepository {
       values
     );
 
-    return result.rows.map((row) => ({
-      id: row.id,
-      connectorId: row.connector_id,
-      sourceFamily: row.source_family,
-      productId: row.product_id,
-      moduleId: row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id,
-      branchId: row.branch_id,
-      mappingScope: row.mapping_scope,
-      mappingStatus: row.mapping_status,
-      mappingConfidence: row.mapping_confidence === null ? null : Number(row.mapping_confidence),
-      mappingRationale: row.mapping_rationale,
-      ontologyPath: row.ontology_path,
-      sourceUrl: row.source_url,
-      title: row.title,
-      artifactType: row.artifact_type,
-      raw: row.raw,
-      contentHash: row.content_hash || artifactContentHash({
-        title: row.title,
-        sourceUrl: row.source_url,
-        artifactType: row.artifact_type,
-        raw: row.raw
-      }),
-      artifactVersion: row.artifact_version,
-      contentChangedAt: row.content_changed_at?.toISOString() ?? null,
-      discoveredAt: row.discovered_at.toISOString(),
-      lastFetchedAt: row.last_fetched_at.toISOString()
-    }));
+    return Promise.all(
+      result.rows.map(async (row) => {
+        const artifact = {
+          id: row.id,
+          connectorId: row.connector_id,
+          sourceFamily: row.source_family,
+          productId: row.product_id,
+          moduleId: row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id,
+          branchId: row.branch_id,
+          mappingScope: row.mapping_scope,
+          mappingStatus: row.mapping_status,
+          mappingConfidence: row.mapping_confidence === null ? null : Number(row.mapping_confidence),
+          mappingRationale: row.mapping_rationale,
+          ontologyPath: row.ontology_path,
+          sourceUrl: row.source_url,
+          title: row.title,
+          artifactType: row.artifact_type,
+          raw: row.raw,
+          contentHash: row.content_hash || artifactContentHash({
+            title: row.title,
+            sourceUrl: row.source_url,
+            artifactType: row.artifact_type,
+            raw: row.raw
+          }),
+          artifactVersion: row.artifact_version,
+          contentChangedAt: row.content_changed_at?.toISOString() ?? null,
+          discoveredAt: row.discovered_at.toISOString(),
+          lastFetchedAt: row.last_fetched_at.toISOString()
+        };
+        return {
+          ...artifact,
+          ontologySpine: spineFromValue(row.ontology_spine) ?? (await this.buildOntologySpine(artifact))
+        };
+      })
+    );
   }
 
   async getSourceArtifact(id: string): Promise<SourceArtifactRecord | null> {
@@ -472,12 +529,13 @@ export class KnowledgeRepository {
       content_hash: string;
       artifact_version: number;
       content_changed_at: Date | null;
+      ontology_spine: unknown;
       discovered_at: Date;
       last_fetched_at: Date;
     }>(
       `select id, connector_id, source_family, product_id, module_id, branch_id, mapping_scope, mapping_status,
         mapping_confidence, mapping_rationale, ontology_path,
-        source_url, title, artifact_type, raw, content_hash, artifact_version, content_changed_at, discovered_at, last_fetched_at
+        source_url, title, artifact_type, raw, content_hash, artifact_version, content_changed_at, ontology_spine, discovered_at, last_fetched_at
        from source_artifacts
        where id = $1`,
       [id]
@@ -487,7 +545,7 @@ export class KnowledgeRepository {
     if (!row) {
       return null;
     }
-    return {
+    const artifact = {
       id: row.id,
       connectorId: row.connector_id,
       sourceFamily: row.source_family,
@@ -514,6 +572,10 @@ export class KnowledgeRepository {
       discoveredAt: row.discovered_at.toISOString(),
       lastFetchedAt: row.last_fetched_at.toISOString()
     };
+    return {
+      ...artifact,
+      ontologySpine: spineFromValue(row.ontology_spine) ?? (await this.buildOntologySpine(artifact))
+    };
   }
 
   async getSourceArtifactVersions(id: string): Promise<SourceArtifactVersionRecord[]> {
@@ -531,9 +593,10 @@ export class KnowledgeRepository {
       artifact_type: SourceArtifactRecord["artifactType"];
       source_url: string;
       raw: unknown;
+      ontology_spine: unknown;
       captured_at: Date;
     }>(
-      `select id, artifact_id, content_hash, artifact_version, title, artifact_type, source_url, raw, captured_at
+      `select id, artifact_id, content_hash, artifact_version, title, artifact_type, source_url, raw, ontology_spine, captured_at
        from source_artifact_versions
        where artifact_id = $1
        order by artifact_version desc, captured_at desc`,
@@ -549,6 +612,20 @@ export class KnowledgeRepository {
       artifactType: row.artifact_type,
       sourceUrl: row.source_url,
       raw: row.raw,
+      ontologySpine: spineFromValue(row.ontology_spine) ?? {
+        root: "Maropost",
+        product: null,
+        branch: null,
+        module: null,
+        feature: null,
+        task: null,
+        folder: { path: [] },
+        article: { id: row.artifact_id, title: row.title, url: row.source_url },
+        section: null,
+        chunk: null,
+        evidence: null,
+        path: ["Maropost", row.title]
+      },
       capturedAt: row.captured_at.toISOString()
     }));
   }
@@ -690,6 +767,7 @@ export class KnowledgeRepository {
           mappingStatus: artifact.mappingStatus,
           mappingConfidence: artifact.mappingConfidence,
           ontologyPath: artifact.ontologyPath,
+          ontologySpine: artifact.ontologySpine,
           contentHash: artifact.contentHash,
           artifactVersion: artifact.artifactVersion,
           contentChangedAt: artifact.contentChangedAt,
@@ -812,10 +890,11 @@ export class KnowledgeRepository {
       evidence_id: string;
       source_url: string;
       ontology_path: string[];
+      ontology_spine: unknown;
       created_at: Date;
     }>(
       `select id, artifact_id, product_id, module_id, branch_id, chunk_index, title, content, token_estimate,
-        evidence_id, source_url, ontology_path, created_at
+        evidence_id, source_url, ontology_path, ontology_spine, created_at
        from artifact_chunks
        ${where}
        order by created_at desc, title asc, chunk_index asc
@@ -823,21 +902,42 @@ export class KnowledgeRepository {
       values
     );
 
-    return result.rows.map((row) => ({
-      id: row.id,
-      artifactId: row.artifact_id,
-      productId: row.product_id,
-      moduleId: row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id,
-      branchId: row.branch_id,
-      chunkIndex: row.chunk_index,
-      title: row.title,
-      content: row.content,
-      tokenEstimate: row.token_estimate,
-      evidenceId: row.evidence_id,
-      sourceUrl: row.source_url,
-      ontologyPath: row.ontology_path,
-      createdAt: row.created_at.toISOString()
-    }));
+    return Promise.all(
+      result.rows.map(async (row) => {
+        const chunk = {
+          id: row.id,
+          artifactId: row.artifact_id,
+          productId: row.product_id,
+          moduleId: row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id,
+          branchId: row.branch_id,
+          chunkIndex: row.chunk_index,
+          title: row.title,
+          content: row.content,
+          tokenEstimate: row.token_estimate,
+          evidenceId: row.evidence_id,
+          sourceUrl: row.source_url,
+          ontologyPath: row.ontology_path,
+          createdAt: row.created_at.toISOString()
+        };
+        return {
+          ...chunk,
+          ontologySpine:
+            spineFromValue(row.ontology_spine) ??
+            (await this.buildOntologySpine(
+              {
+                id: row.artifact_id,
+                productId: row.product_id,
+                moduleId: row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id,
+                branchId: row.branch_id,
+                ontologyPath: row.ontology_path,
+                title: row.title,
+                sourceUrl: row.source_url
+              },
+              { chunkId: row.id, chunkIndex: row.chunk_index, chunkTitle: row.title, evidenceId: row.evidence_id }
+            ))
+        };
+      })
+    );
   }
 
   async searchChunks(query: string, filters: { productId?: ProductId | null; limit?: number } = {}): Promise<SearchResultRecord[]> {
@@ -892,6 +992,12 @@ export class KnowledgeRepository {
 
       await this.pool.query("delete from artifact_chunks where artifact_id = $1", [artifact.id]);
       for (const chunk of chunks) {
+        const chunkSpine = await this.buildOntologySpine(artifact, {
+          chunkId: chunk.id,
+          chunkIndex: chunk.chunkIndex,
+          chunkTitle: chunk.title,
+          evidenceId: chunk.evidenceId
+        });
         await this.pool.query(
           `insert into evidence_records (
             id, evidence_type, source_family, evidence_tier, product_id, module_id, source_url, title, summary,
@@ -913,6 +1019,7 @@ export class KnowledgeRepository {
               artifactId: artifact.id,
               chunkId: chunk.id,
               ontologyPath: chunk.ontologyPath,
+              ontologySpine: chunkSpine,
               branchId: artifact.branchId,
               contentHash: artifact.contentHash,
               artifactVersion: artifact.artifactVersion
@@ -924,12 +1031,12 @@ export class KnowledgeRepository {
         await this.pool.query(
           `insert into artifact_chunks (
             id, artifact_id, product_id, module_id, branch_id, chunk_index, title, content, token_estimate,
-            evidence_id, source_url, ontology_path, created_at
-          ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            evidence_id, source_url, ontology_path, ontology_spine, created_at
+          ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
           on conflict (artifact_id, chunk_index) do update set id = excluded.id, product_id = excluded.product_id,
           module_id = excluded.module_id, branch_id = excluded.branch_id, title = excluded.title, content = excluded.content,
           token_estimate = excluded.token_estimate, evidence_id = excluded.evidence_id, source_url = excluded.source_url,
-          ontology_path = excluded.ontology_path, created_at = excluded.created_at`,
+          ontology_path = excluded.ontology_path, ontology_spine = excluded.ontology_spine, created_at = excluded.created_at`,
           [
             chunk.id,
             chunk.artifactId,
@@ -943,6 +1050,7 @@ export class KnowledgeRepository {
             chunk.evidenceId,
             chunk.sourceUrl,
             JSON.stringify(chunk.ontologyPath),
+            JSON.stringify(chunkSpine),
             chunk.createdAt
           ]
         );
@@ -960,6 +1068,19 @@ export class KnowledgeRepository {
 
     await this.initialize();
     for (const result of results) {
+      const artifactRow = await this.pool.query<{ title: string; source_url: string }>(
+        "select title, source_url from source_artifacts where id = $1",
+        [result.artifactId]
+      );
+      const artifactSpine = await this.buildOntologySpine({
+        id: result.artifactId,
+        productId: result.productId,
+        moduleId: result.moduleId,
+        branchId: result.branchId,
+        ontologyPath: result.ontologyPath,
+        title: artifactRow.rows[0]?.title ?? result.ontologyPath.at(-1) ?? result.artifactId,
+        sourceUrl: artifactRow.rows[0]?.source_url ?? ""
+      });
       await this.pool.query(
         `update source_artifacts
          set product_id = $2,
@@ -969,7 +1090,8 @@ export class KnowledgeRepository {
              mapping_status = $6,
              mapping_confidence = $7,
              mapping_rationale = $8,
-             ontology_path = $9
+             ontology_path = $9,
+             ontology_spine = $10
          where id = $1`,
         [
           result.artifactId,
@@ -980,9 +1102,14 @@ export class KnowledgeRepository {
           result.mappingStatus,
           result.mappingConfidence,
           result.rationale,
-          JSON.stringify(result.ontologyPath)
+          JSON.stringify(result.ontologyPath),
+          JSON.stringify(artifactSpine)
         ]
       );
+      await this.pool.query("update source_artifact_versions set ontology_spine = $2 where artifact_id = $1", [
+        result.artifactId,
+        JSON.stringify(artifactSpine)
+      ]);
 
       if (result.productId === "category-x") {
         await this.storeCategoryXRelationship(result);
@@ -1262,6 +1389,7 @@ export class KnowledgeRepository {
 
     for (const artifact of artifacts) {
       const hash = artifact.contentHash || artifactContentHash(artifact);
+      const spine = await this.buildOntologySpine(artifact);
       const existing = await this.pool.query<{
         id: string;
         content_hash: string;
@@ -1279,8 +1407,8 @@ export class KnowledgeRepository {
         `insert into source_artifacts (
           id, connector_id, source_family, product_id, module_id, branch_id, mapping_scope, mapping_status,
           mapping_confidence, mapping_rationale, ontology_path, source_url, title, artifact_type, raw,
-          content_hash, artifact_version, content_changed_at, discovered_at, last_fetched_at
-        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+          content_hash, artifact_version, content_changed_at, ontology_spine, discovered_at, last_fetched_at
+        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
         on conflict (connector_id, source_url) do update set
           title = excluded.title,
           raw = excluded.raw,
@@ -1296,6 +1424,7 @@ export class KnowledgeRepository {
             when source_artifacts.content_hash <> excluded.content_hash then excluded.content_changed_at
             else source_artifacts.content_changed_at
           end,
+          ontology_spine = excluded.ontology_spine,
           last_fetched_at = excluded.last_fetched_at,
           mapping_status = coalesce(source_artifacts.mapping_status, excluded.mapping_status),
           ontology_path = case when source_artifacts.ontology_path = '[]'::jsonb then excluded.ontology_path else source_artifacts.ontology_path end`,
@@ -1318,6 +1447,7 @@ export class KnowledgeRepository {
           hash,
           nextVersion,
           contentChangedAt,
+          JSON.stringify(spine),
           artifact.discoveredAt,
           artifact.lastFetchedAt
         ]
@@ -1326,7 +1456,8 @@ export class KnowledgeRepository {
         ...artifact,
         contentHash: hash,
         artifactVersion: nextVersion,
-        contentChangedAt
+        contentChangedAt,
+        ontologySpine: spine
       });
     }
     return artifacts.length;
@@ -1339,8 +1470,8 @@ export class KnowledgeRepository {
 
     await this.pool.query(
       `insert into source_artifact_versions (
-         id, artifact_id, content_hash, artifact_version, title, artifact_type, source_url, raw, captured_at
-       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         id, artifact_id, content_hash, artifact_version, title, artifact_type, source_url, raw, ontology_spine, captured_at
+       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        on conflict (artifact_id, content_hash) do nothing`,
       [
         stableId("artifact-version", `${artifact.id}:${artifact.contentHash}`),
@@ -1351,6 +1482,7 @@ export class KnowledgeRepository {
         artifact.artifactType,
         artifact.sourceUrl,
         JSON.stringify(artifact.raw),
+        JSON.stringify(artifact.ontologySpine),
         artifact.contentChangedAt ?? artifact.lastFetchedAt
       ]
     );
@@ -1363,7 +1495,7 @@ export class KnowledgeRepository {
 
     await this.pool.query(
       `insert into source_artifact_versions (
-         id, artifact_id, content_hash, artifact_version, title, artifact_type, source_url, raw, captured_at
+         id, artifact_id, content_hash, artifact_version, title, artifact_type, source_url, raw, ontology_spine, captured_at
        )
        select
          concat('artifact-version-', substring(md5(concat(id, ':', content_hash)) for 24)),
@@ -1374,6 +1506,7 @@ export class KnowledgeRepository {
          artifact_type,
          source_url,
          raw,
+         ontology_spine,
          coalesce(content_changed_at, last_fetched_at)
        from source_artifacts
        where content_hash <> ''

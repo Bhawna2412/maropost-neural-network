@@ -240,8 +240,24 @@ export interface SourceArtifactRecord {
   contentHash: string;
   artifactVersion: number;
   contentChangedAt: string | null;
+  ontologySpine: OntologySpine;
   discoveredAt: string;
   lastFetchedAt: string;
+}
+
+export interface OntologySpine {
+  root: "Maropost";
+  product: { id: ProductId; label: string } | null;
+  branch: { id: BranchId; label: string } | null;
+  module: { id: string; label: string } | null;
+  feature: { id: string; label: string } | null;
+  task: { id: string; label: string } | null;
+  folder: { path: string[] };
+  article: { id: string; title: string; url: string } | null;
+  section: { id: string; title: string } | null;
+  chunk: { id: string; index: number; title: string } | null;
+  evidence: { id: string } | null;
+  path: string[];
 }
 
 export interface SourceArtifactVersionRecord {
@@ -253,6 +269,7 @@ export interface SourceArtifactVersionRecord {
   artifactType: SourceArtifactRecord["artifactType"];
   sourceUrl: string;
   raw: unknown;
+  ontologySpine: OntologySpine;
   capturedAt: string;
 }
 
@@ -269,6 +286,7 @@ export interface KnowledgeChunkRecord {
   evidenceId: string;
   sourceUrl: string;
   ontologyPath: string[];
+  ontologySpine: OntologySpine;
   createdAt: string;
 }
 
