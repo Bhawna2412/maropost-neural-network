@@ -82,6 +82,14 @@
 - Source coverage, freshness, crawl failures, duplicate detection, and unmapped content.
 - Admin visibility into ingestion health by product and source family.
 
+### Gap Detection
+
+- Primary product outcome: identify, prove, prioritize, and resolve gaps in Maropost product knowledge.
+- Gap types include missing coverage, stale documentation, conflicting evidence, weak evidence, undocumented feature/task, API drift, release-note mismatch, broken relationship, product-observation mismatch, and source-health gap.
+- Gap scoring uses product/module/feature importance, user-role impact, source authority, evidence strength, freshness, support/community signal volume, and release proximity.
+- Gap workbench supports owner, status, SLA, severity, evidence trail, affected content, suggested remediation, and audit history.
+- Future browser/UAT automation should integrate as an adjacent evidence source, not replace the core knowledge platform.
+
 ### Truth Governance
 
 - Source priority rules.
@@ -97,6 +105,7 @@
 ## Differentiators
 
 - Documentation gap analysis that identifies missing modules, weak coverage, outdated pages, and conflicting source claims.
+- Gap-first operating model where search, citations, source health, product observations, link intelligence, and truth governance all feed gap detection.
 - Feature/task-aware answers instead of article-name matching.
 - Role-aware answers that adapt to developer, store staff, admin, support, writer, product, and customer-success needs.
 - Product hierarchy-aware intelligence instead of a flat document search index.
@@ -126,5 +135,5 @@
 7. Managed configuration schema must exist before admin screens start editing products, source rules, connector behavior, navigation, dashboards, or design settings.
 8. Source registry and branch hub discovery must exist before recursive ingestion can be governed.
 9. Ingestion and chunking must exist before search and citations.
-10. Source health and link verification must exist before gap analysis is trustworthy.
+10. Source health, link verification, and evidence lineage must exist before gap analysis is trustworthy.
 11. Admin/user console separation should be present before workflows become complex.

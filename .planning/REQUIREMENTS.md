@@ -151,6 +151,13 @@
 - [ ] **GAP-05**: System creates gap insights from search.no_result, answer.low_confidence, and answer.negative_feedback signals.
 - [ ] **GAP-06**: System runs drift detection for stale artifacts, stale chunks, freshness changes, and module policy mismatch.
 - [ ] **GAP-07**: Admin can review gap insights by product, module, gap type, priority, evidence, and suggested action.
+- [ ] **GAP-08**: Gap detection is the primary product outcome and has a dedicated workbench, dashboard, prioritization model, and review lifecycle.
+- [ ] **GAP-09**: System classifies gap types including missing coverage, stale documentation, conflicting evidence, weak evidence, undocumented feature/task, API drift, release-note mismatch, broken relationship, UAT mismatch, and source-health gap.
+- [ ] **GAP-10**: Gap scoring considers product, module, feature/task importance, user role impact, source authority, evidence strength, freshness, confidence, customer/support signal volume, and release proximity.
+- [ ] **GAP-11**: Gap insights link to supporting evidence, contradicted claims, affected articles/sections/chunks, related release notes, related API endpoints, UAT observations, suggested remediation, owner, status, and SLA.
+- [ ] **GAP-12**: Gap detection consumes signals from release notes, help articles, API docs, training content, UAT automation, link verification, source health, search no-results, answer feedback, community discussions, and product ideas.
+- [ ] **GAP-13**: Gap dashboard exposes gap count, age, severity, product/module distribution, source family, trend, release alignment, stale-doc rate, review backlog, and resolution throughput.
+- [ ] **GAP-14**: Admin can assign, merge, dismiss, resolve, reopen, annotate, and audit gaps, with resolved gaps linking to truth records or documentation remediation outcomes.
 
 ### Truth Governance And Observability
 
@@ -183,6 +190,19 @@
 - **INT-01**: System can ingest customer-specific private support data with permissions.
 - **INT-02**: System can connect to internal product telemetry or support ticket systems.
 - **INT-03**: System can expose product intelligence through external APIs for AI assistants and internal tools.
+
+### Adjacent Synthetic UAT Automation App
+
+- **UAT-01**: Future companion app can register product environments with login URL, auth type, credential reference, allowed domains, blocked domains, environment type, and product/module scope.
+- **UAT-02**: Future companion app uses secure credential references and never stores plaintext passwords or tokens in scenario definitions, logs, screenshots, or exported configuration.
+- **UAT-03**: Future companion app supports UAT journeys with role, start URL, ordered steps, expected outcomes, allowed actions, blocked actions, test data requirements, and evidence capture rules.
+- **UAT-04**: Future browser automation runner can log in, navigate pages, click controls, fill safe forms, follow links, inspect menus, and capture downloads within configured allowlists and guardrails.
+- **UAT-05**: Future UAT runs capture screenshots, visible text, DOM snapshots, URL history, network/API observations, console errors, download metadata, timestamps, and step-level pass/fail state.
+- **UAT-06**: Future captured UAT observations map to product, branch, module, feature, task, role, UI path, build/environment, source tier, evidence record, and related documentation nodes in Maropost Neural Network.
+- **UAT-07**: Future companion app can run UAT journeys manually or on schedule and expose run logs, replayable step timelines, failures, screenshots, downloads, and extracted observations.
+- **UAT-08**: Future UAT automation enforces sandbox-first execution, rate limits, destructive-action blocking, production approval gates, data redaction, and retention rules.
+- **UAT-09**: Future UAT observations integrate into Maropost Neural Network as product-observation evidence for gap, drift, and truth-conflict detection.
+- **UAT-10**: Future UAT evidence access is controlled by RBAC and audit logs, with export/redaction rules for screenshots, downloads, credentials, and environment-specific data.
 
 ## Out of Scope
 
@@ -305,6 +325,13 @@
 | GAP-05 | Phase 5 | Pending |
 | GAP-06 | Phase 5 | Pending |
 | GAP-07 | Phase 5 | Pending |
+| GAP-08 | Phase 5 | Pending |
+| GAP-09 | Phase 5 | Pending |
+| GAP-10 | Phase 5 | Pending |
+| GAP-11 | Phase 5 | Pending |
+| GAP-12 | Phase 5 | Pending |
+| GAP-13 | Phase 5 | Pending |
+| GAP-14 | Phase 5 | Pending |
 | TRUTH-01 | Phase 6 | Pending |
 | TRUTH-02 | Phase 6 | Pending |
 | TRUTH-03 | Phase 6 | Pending |
@@ -316,10 +343,10 @@
 | OBS-04 | Phase 6 | Pending |
 
 **Coverage:**
-- v1 requirements: 117 total
-- Mapped to phases: 117
+- v1 requirements: 124 total
+- Mapped to phases: 124
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-04-28*
-*Last updated: 2026-04-28 after system management and design governance refinement*
+*Last updated: 2026-04-28 after gap-first and future UAT integration refinement*

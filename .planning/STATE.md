@@ -9,7 +9,7 @@ See: .planning/PROJECT.md (updated 2026-04-28)
 
 ## Current Status
 
-Project initialized and architecture-refined from the user brief, DOCX blueprint, referenced Vercel architecture page, Galaxy hub topology, Vanilla API v2 endpoint surface, shared system architecture image, and system-managed configuration/design-governance requirement. Planning artifacts are ready for Phase 1 discussion and planning.
+Project initialized and architecture-refined from the user brief, DOCX blueprint, referenced Vercel architecture page, Galaxy hub topology, Vanilla API v2 endpoint surface, shared system architecture image, system-managed configuration/design-governance requirement, and gap-first product outcome. Planning artifacts are ready for Phase 1 discussion and planning.
 
 ## Active Phase
 
@@ -43,10 +43,12 @@ Project initialized and architecture-refined from the user brief, DOCX blueprint
 - Shared architecture image aligns with the plan: product shell branches, connector layer, processing layer, product intelligence layer, evidence tiers, admin/user consoles, intelligence outputs, and User Question -> Intent Router -> Tier-aware Retrieval -> Evidence Ranking -> Answer Generator flow.
 - The app must be manageable from within the system. Product data, source rules, connector policies, endpoint registry entries, navigation, dashboard panels, saved views, design tokens, themes, status colors, density, chart palettes, icons, and UI visibility rules should be admin-managed configuration, not hardcoded constants.
 - Configuration changes must be versioned, audited, previewable, reversible, RBAC-controlled, and exportable/importable for environment promotion.
+- Gap detection is the primary expected outcome. Search, citations, source health, hierarchy, link intelligence, product observations, and truth governance all exist to improve the ability to find, prove, prioritize, and resolve knowledge gaps.
+- Browser-based UAT automation should be a future companion app stacked with Maropost Neural Network. The current app should be ready to consume normalized product-observation evidence from that future app without becoming primarily an automation runner.
 
 ## Next Command
 
 `$gsd-discuss-phase 1`
 
 ---
-*State updated: 2026-04-28 after system management and design governance refinement*
+*State updated: 2026-04-28 after gap-first and future UAT integration refinement*

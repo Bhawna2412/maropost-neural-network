@@ -10,6 +10,10 @@ This is not a chatbot. This is not only documentation search. It understands wha
 
 Maropost Neural Network should become the internal product brain that knows every product, every module, every feature, every source, every change, and every gap - with evidence.
 
+Primary outcome: gap detection. The platform exists first to find, prove, prioritize, and help resolve the gaps between product reality, release changes, help documentation, API contracts, training, community signals, and user needs.
+
+Depth requirement: this app must develop enhanced, layered, deep understanding of Maropost knowledge before adjacent products are stacked onto it. Integrations should depend on this knowledge core, not dilute it.
+
 ## Requirements
 
 ### Validated
@@ -31,7 +35,7 @@ Maropost Neural Network should become the internal product brain that knows ever
 - [ ] Preserve immutable raw payloads, canonical artifacts, artifact versions, chunks, embeddings, and evidence records.
 - [ ] Provide search, explorer, product-aware answers, and citation-backed retrieval.
 - [ ] Provide admin console workflows for connectors, ingestion runs, source health, module policies, gap review, conflicts, and audit logs.
-- [ ] Provide gap analysis and drift detection for stale, missing, weak, or conflicting documentation.
+- [ ] Provide gap-first analysis and drift detection for stale, missing, weak, conflicting, product-observation-mismatched, API-drifted, or release-misaligned knowledge.
 - [ ] Establish truth governance with evidence tiers, source priority, conflict resolution, and human approval where needed.
 
 ### Out of Scope
@@ -56,9 +60,13 @@ The system must also process product intelligence inputs beyond text articles: p
 
 The app should be manageable from within the system. Product data, source rules, connector behavior, endpoint registry entries, navigation, dashboards, saved views, role visibility, and approved design settings should be database-managed, versioned, audited, previewable configuration. Code should provide safe platform primitives and guardrails rather than hardcoding operational assumptions.
 
+Gap detection is the primary business outcome. Search, citations, hierarchy, source health, UAT automation, link intelligence, and truth governance all serve that goal: identifying what is missing, stale, contradictory, weakly evidenced, mismapped, broken, undocumented, or out of sync with release/product behavior.
+
+Synthetic UAT automation should be treated as a future companion app that stacks with Maropost Neural Network after the knowledge system is established. This app should be designed so a later browser/UAT automation product can feed product-observation evidence into the same ontology, evidence, gap, and truth-governance model without forcing automation into the MVP core.
+
 The architecture follows the blueprint from `/Users/0441mpind/Desktop/maropost-knowledge-universe-blueprint.docx`, the referenced Vercel architecture page, and the shared loose system architecture image. The key structural idea is a layered system: source hierarchy, feature/task intelligence, role awareness, source purpose, link intelligence, Vanilla API source contract, system management/design governance, multimodal intake, connector, processing, storage, intelligence, truth/governance, application, and observability.
 
-The MVP is a clean foundation: product hierarchy engine, recursive ingestion connectors, artifact and chunk pipeline, search with citations, product-aware answer engine, admin console, source health dashboard, and stale-documentation gap analyzer. Later intelligence layers should build on this foundation instead of bypassing it.
+The MVP is a clean foundation for gap detection: product hierarchy engine, recursive ingestion connectors, artifact and chunk pipeline, search with citations, product-aware answer engine, admin console, source health dashboard, and stale-documentation gap analyzer. Later intelligence layers should build on this foundation instead of bypassing it.
 
 Target stack: React + Vite + TypeScript frontend, Node.js + TypeScript backend, Postgres metadata store, Redis queue, and vector retrieval with metadata filters.
 
@@ -75,6 +83,8 @@ Target stack: React + Vite + TypeScript frontend, Node.js + TypeScript backend, 
 - **Vanilla API source contract**: API endpoints must be modeled as registry records with method, path, resource group, auth/permission metadata, purpose, last verification, connector ownership, and product/module/feature/task mappings.
 - **Multimodal NLP**: Text, links, images, screenshots, videos, transcripts, API examples, and conversations must preserve modality, source tier, extraction metadata, and evidence lineage.
 - **Managed configuration**: Product data, source rules, ingestion policies, navigation, dashboards, design tokens, theme settings, and UI visibility rules must be admin-managed, versioned, audited, previewable, and guarded by RBAC.
+- **Gap-first outcome**: Gap detection is the primary expected result; every ingestion, retrieval, evidence, UAT, and governance feature should improve the ability to find, prove, prioritize, or resolve gaps.
+- **Future UAT integration**: Browser-based UAT automation should be a companion app/integration later; Maropost Neural Network should be ready to consume its observations as evidence without becoming primarily an automation runner.
 - **Product hierarchy**: Content must map to products, branches, modules, folders, articles, chunks, and evidence records - cross-product search and gap analysis depend on structured taxonomy.
 - **Governance**: Conflicting or weakly sourced information must be flagged, not silently blended - the platform is a truth-governed knowledge layer.
 - **MVP scope**: Build hierarchy, ingestion, artifact/chunk pipeline, source health, search, answers, admin console, and gap analyzer before advanced automation - a clean base prevents brittle AI behavior later.
@@ -99,6 +109,8 @@ Target stack: React + Vite + TypeScript frontend, Node.js + TypeScript backend, 
 | Treat Vanilla API v2 as a source contract | Categories, KB navigation, articles, revisions, discussions, media, search, tags, audit, webhook, and governance endpoints provide structured ingestion and operational signals | - Pending |
 | Add multimodal NLP intake to the foundation | Product intelligence must understand requests and evidence from links, screenshots, videos, transcripts, API examples, and conversations, not just text articles | - Pending |
 | Make configuration and design system-managed | The platform must be operated and evolved through admin-managed data, policies, navigation, dashboards, and design tokens instead of hardcoded assumptions | - Pending |
+| Make gap detection the primary outcome | The original and most important business problem is finding stale, missing, conflicting, weak, or misaligned product documentation and knowledge | - Pending |
+| Keep Synthetic UAT Automation as a future companion app | Controlled browser journeys can later validate real product behavior and feed observations into this knowledge system without distracting from the core deep-knowledge platform | - Pending |
 
 ## Evolution
 
@@ -118,4 +130,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-04-28 after system management and design governance refinement*
+*Last updated: 2026-04-28 after gap-first and future UAT integration refinement*

@@ -7,6 +7,8 @@
 
 Maropost Neural Network is a Product Knowledge Operating System. It should not be planned as a chatbot with documents attached, and it is not only documentation search. The system is a governed, role-aware, feature-aware, task-aware knowledge pipeline and link-aware knowledge graph that converts fragmented product documentation into evidence-backed, product-aware truth records.
 
+The core app must become the enhanced, layered, deep Maropost knowledge substrate. Adjacent products, including future UAT/browser automation, should stack on top through integrations after this knowledge core is reliable.
+
 ## Ontology Spine
 
 Every component must preserve lineage through:
@@ -359,6 +361,20 @@ Gap analysis should use at least these signals:
 - Feature/task drift: release notes or UAT evidence show a feature or user task changed but related help articles, API docs, training, or task journeys still describe old behavior.
 - API drift: endpoint definitions, article references, or developer documentation no longer match product behavior, release notes, or current API source metadata.
 - Multimodal drift: OCR, transcripts, screenshots, or conversation-derived observations disagree with higher-authority source evidence or become stale.
+
+## Future Synthetic UAT Companion App
+
+Synthetic UAT automation is a strong future expansion, but it should be a companion app stacked with Maropost Neural Network after the deep knowledge system is established. Maropost Neural Network should remain the knowledge, evidence, gap, and truth-governance platform. A future UAT automation app can specialize in logging into controlled product environments, running browser journeys, capturing screenshots/DOM/network/download evidence, and sending normalized product observations back into this platform.
+
+The integration contract should preserve:
+
+- Product, module, feature, task, role, UI path, environment, and build/version mapping.
+- Screenshot, DOM, visible text, network, console, and download metadata as evidence references.
+- Run ID, journey ID, step ID, timestamp, tester/automation identity, pass/fail state, and redaction status.
+- Evidence tier, confidence, source authority, retention rules, and RBAC constraints.
+- Gap, drift, and truth-conflict candidate links.
+
+This keeps the current app focused on enhanced, layered, deep Maropost knowledge while leaving a clean path for a later automation product to multiply evidence quality.
 
 ## Application Surfaces
 

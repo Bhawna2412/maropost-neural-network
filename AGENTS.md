@@ -27,11 +27,13 @@ Maropost Neural Network is an AI-powered Product Knowledge Operating System for 
 10. Treat multimodal/NLP intake as foundational. Text, links, screenshots/images, videos/transcripts, API examples, and conversations must preserve modality, source tier, extraction metadata, and evidence lineage.
 11. Treat system-managed configuration as foundational. Product data, source rules, connector policies, endpoint registry entries, navigation, dashboards, saved views, themes, design tokens, and UI visibility should be admin-managed, versioned, audited, previewable, and guarded by RBAC.
 12. Treat product hierarchy and module mapping as first-class data.
-13. Use React + Vite + TypeScript for frontend and Node.js + TypeScript for backend unless a later decision explicitly changes this.
-14. Use Postgres, Redis, and vector retrieval with metadata filters for the MVP foundation.
-15. Keep admin governance workflows separate from user-facing search workflows.
-16. Build ingestion observability before expanding advanced AI features.
-17. Do not generate or display unsupported answers as truth; cite evidence or mark insufficiency.
+13. Treat gap detection as the primary product outcome. Search, citations, source health, hierarchy, link intelligence, product observations, and truth governance should improve the ability to find, prove, prioritize, and resolve gaps.
+14. Keep browser-based UAT automation as a future companion app/integration. Maropost Neural Network should consume normalized UAT/product-observation evidence, but the core app remains the deep knowledge and gap intelligence platform.
+15. Use React + Vite + TypeScript for frontend and Node.js + TypeScript for backend unless a later decision explicitly changes this.
+16. Use Postgres, Redis, and vector retrieval with metadata filters for the MVP foundation.
+17. Keep admin governance workflows separate from user-facing search workflows.
+18. Build ingestion observability before expanding advanced AI features.
+19. Do not generate or display unsupported answers as truth; cite evidence or mark insufficiency.
 
 ## Current Phase
 
@@ -71,3 +73,9 @@ Goal: Establish the React/Vite product shell, Galaxy root, verified product hubs
 - Store products, branches, modules, features, tasks, source families, evidence tiers, relationship types, connector policies, endpoint registry entries, navigation, dashboard panels, saved views, role visibility, design tokens, themes, status colors, chart palettes, and icon mappings as managed records where practical.
 - Keep code responsible for platform guardrails: validation, auth/RBAC, audit, migrations, evidence safety, queue behavior, and rendering primitives.
 - Configuration and design changes should support draft, preview, publish, rollback, audit history, and export/import.
+
+## Gap-First Outcome
+
+- Gap detection is the main business outcome.
+- Prioritize stale, missing, weak, conflicting, release-misaligned, API-drifted, product-observation-mismatched, and relationship-dependent knowledge gaps.
+- Future browser/UAT automation should be an adjacent app that feeds normalized observations into this app's evidence and gap model.

@@ -1,9 +1,9 @@
 # Roadmap: Maropost Neural Network
 
 **Created:** 2026-04-28
-**Updated:** 2026-04-28 after system management and design governance refinement
+**Updated:** 2026-04-28 after gap-first and future UAT integration refinement
 **Granularity:** Coarse
-**Requirements covered:** 117/117
+**Requirements covered:** 124/124
 
 ## Phase Overview
 
@@ -13,7 +13,7 @@
 | 2 | Recursive Hierarchy And Ingestion | Build connector configuration, event-driven ingestion, Galaxy branch hub discovery, Vanilla API hierarchy/content/media ingestion, immutable raw payloads, artifact normalization, multimodal section/chunk pipeline, feature/task inference, embeddings, module mapping, and link extraction. | FTI-05, LINK-06..LINK-09, GAL-05..GAL-06, API-03..API-06, API-08, NLP-03..NLP-07, ING-01..ING-07, PIPE-01..PIPE-08 | yes |
 | 3 | Search And Explorer | Enable hierarchy exploration, feature/task search, multimodal intent routing, role-aware retrieval, link-aware navigation, citation-backed results, product-aware answer generation, and answer feedback. | FTI-07, ROLE-02..ROLE-04, LINK-11, NLP-01..NLP-02, NLP-08, SRCH-01..SRCH-06 | yes |
 | 4 | Full Connector Suite And Admin Console | Expand to all branch types and provide admin workflows for connectors, managed data/configuration, design governance, ingestion runs, API/governance signal intake, feature/task correction, link verification, source health, RBAC separation, and retries. | FTI-06, ROLE-06, LINK-12, API-07, SYS-02..SYS-05, SYS-08..SYS-09, ADMIN-01..ADMIN-05 | yes |
-| 5 | Gap Analyzer And Drift Detection | Detect stale, missing, weak, inaccurate, feature/task-level, or relationship-dependent knowledge from release notes, KB claims, cross-product links, freshness drift, role signals, and user interactions. | FTI-08, ROLE-05, LINK-10, SRCH-08, GAP-01..GAP-07 | yes |
+| 5 | Gap Analyzer And Drift Detection | Make gap detection the primary outcome by detecting, scoring, prioritizing, reviewing, and resolving stale, missing, weak, inaccurate, product-observation-mismatched, feature/task-level, API-drifted, or relationship-dependent knowledge gaps. | FTI-08, ROLE-05, LINK-10, SRCH-08, GAP-01..GAP-14 | yes |
 | 6 | Truth Governance And Observability | Implement confidence logic, evidence ranking, module policies, conflict resolution, resolved truth records, configuration versioning/export, audit logs, SLAs, structured logging, and alerting. | CONF-01..CONF-06, SRCH-07, SYS-07, SYS-10, ADMIN-06, TRUTH-01..TRUTH-05, OBS-01..OBS-04 | yes |
 
 ## Phase Details
@@ -105,19 +105,22 @@
 
 ### Phase 5: Gap Analyzer And Drift Detection
 
-**Goal:** Detect stale, missing, weak, inaccurate, feature/task-level, or relationship-dependent knowledge from release notes, KB claims, cross-product links, freshness drift, role signals, and user interactions.
+**Goal:** Make gap detection the primary outcome by detecting, scoring, prioritizing, reviewing, and resolving stale, missing, weak, inaccurate, product-observation-mismatched, feature/task-level, API-drifted, or relationship-dependent knowledge gaps.
 
-**Requirements:** FTI-08, ROLE-05, LINK-10, SRCH-08, GAP-01, GAP-02, GAP-03, GAP-04, GAP-05, GAP-06, GAP-07
+**Requirements:** FTI-08, ROLE-05, LINK-10, SRCH-08, GAP-01, GAP-02, GAP-03, GAP-04, GAP-05, GAP-06, GAP-07, GAP-08, GAP-09, GAP-10, GAP-11, GAP-12, GAP-13, GAP-14
 
 **Success Criteria:**
 1. Release notes produce structured change events mapped to product and module.
 2. Help/API/training content produces KB claims that can be compared against change events.
-3. Gap analyzer creates stale, missing, weak coverage, undocumented topic, and inaccurate content insights.
+3. Gap analyzer creates stale, missing, weak coverage, undocumented topic, product-observation mismatch, API drift, release-note mismatch, relationship drift, and inaccurate content insights.
 4. Search no-result, low-confidence answer, and negative feedback events feed gap detection.
 5. Drift detector flags stale artifacts, stale chunks, evidence freshness changes, and module policy mismatches.
 6. Cross-product dependency links are available to gap detection and answer reasoning.
 7. Technical writer workflows can identify stale articles, missing coverage, source conflicts, and feature/task documentation gaps.
 8. Admin can review, assign, dismiss, or link gap insights to existing content.
+9. Gap workbench is a primary admin surface with severity, owner, status, SLA, affected product/module/feature/task, evidence trail, and suggested remediation.
+10. Product observations and future UAT automation outputs can be compared against docs, release notes, API docs, training, and extracted claims to generate gap and truth-conflict candidates.
+11. Gap dashboard exposes trend, age, severity, stale-doc rate, source-family distribution, release alignment, backlog, and resolution throughput.
 
 **Dependencies:** Phases 2-4.
 
@@ -141,7 +144,7 @@
 
 ## Coverage Validation
 
-All 117 v1 requirements are mapped to exactly one phase.
+All 124 v1 requirements are mapped to exactly one phase.
 
 ---
 *Roadmap created: 2026-04-28*
