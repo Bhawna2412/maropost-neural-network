@@ -602,6 +602,74 @@ export class KnowledgeRepository {
     );
   }
 
+  async getProductKnowledge(productId: ProductId) {
+    const product = (await this.getProducts()).find((item) => item.id === productId);
+    if (!product || !this.pool) {
+      return product ? { product, branches: [] } : null;
+    }
+
+    await this.initialize();
+    const artifacts = await this.getSourceArtifacts({ limit: 1000 });
+    const chunkRows = await this.pool.query<{
+      product_id: ProductId | null;
+      branch_id: SourceCoverageRecord["branchId"] | null;
+      artifact_id: string;
+      chunk_count: string;
+    }>(
+      `select product_id, branch_id, artifact_id, count(*) as chunk_count
+       from artifact_chunks
+       where product_id = $1 or product_id is null
+       group by product_id, branch_id, artifact_id`,
+      [productId]
+    );
+    const chunksByArtifact = new Map(chunkRows.rows.map((row) => [row.artifact_id, Number(row.chunk_count)]));
+
+    const branches = product.branches.map((branch) => {
+      const branchArtifacts = artifacts
+        .filter((artifact) => {
+          const productMatch = artifact.productId === productId;
+          const globalApiMatch =
+            branch.id === "api-documentation" && artifact.mappingScope === "global" && artifact.branchId === "api-documentation";
+          return artifact.branchId === branch.id && (productMatch || globalApiMatch);
+        })
+        .sort((left, right) => left.ontologyPath.join(" > ").localeCompare(right.ontologyPath.join(" > ")) || left.title.localeCompare(right.title));
+      const chunkCount = branchArtifacts.reduce((sum, artifact) => sum + (chunksByArtifact.get(artifact.id) ?? 0), 0);
+      return {
+        branch,
+        artifactCount: branchArtifacts.length,
+        chunkCount,
+        latestFetchedAt: branchArtifacts
+          .map((artifact) => artifact.lastFetchedAt)
+          .sort()
+          .at(-1) ?? null,
+        artifacts: branchArtifacts.map((artifact) => ({
+          id: artifact.id,
+          title: artifact.title,
+          sourceUrl: artifact.sourceUrl,
+          artifactType: artifact.artifactType,
+          mappingScope: artifact.mappingScope,
+          mappingStatus: artifact.mappingStatus,
+          mappingConfidence: artifact.mappingConfidence,
+          ontologyPath: artifact.ontologyPath,
+          contentHash: artifact.contentHash,
+          artifactVersion: artifact.artifactVersion,
+          contentChangedAt: artifact.contentChangedAt,
+          chunkCount: chunksByArtifact.get(artifact.id) ?? 0
+        }))
+      };
+    });
+
+    return {
+      product,
+      totals: {
+        artifactCount: branches.reduce((sum, branch) => sum + branch.artifactCount, 0),
+        chunkCount: branches.reduce((sum, branch) => sum + branch.chunkCount, 0),
+        branchCount: branches.length
+      },
+      branches
+    };
+  }
+
   async getChunkCount(): Promise<number> {
     if (!this.pool) {
       return 0;
@@ -806,7 +874,9 @@ export class KnowledgeRepository {
               artifactId: artifact.id,
               chunkId: chunk.id,
               ontologyPath: chunk.ontologyPath,
-              branchId: artifact.branchId
+              branchId: artifact.branchId,
+              contentHash: artifact.contentHash,
+              artifactVersion: artifact.artifactVersion
             })
           ]
         );

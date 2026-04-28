@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { classifyArtifacts } from "./artifactMapper.ts";
 import { GalaxyClient } from "./galaxyClient.ts";
 import { KnowledgeRepository } from "./repository.ts";
-import type { SourceArtifactRecord } from "../../../packages/core/src/index.ts";
+import type { ProductId, SourceArtifactRecord } from "../../../packages/core/src/index.ts";
 
 const port = Number.parseInt(process.env.PORT ?? "4310", 10);
 const repository = new KnowledgeRepository();
@@ -74,6 +74,13 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
   if (productMatch && request.method === "GET") {
     const product = state.products.find((item) => item.id === productMatch[1]);
     sendJson(response, product ? 200 : 404, product ?? { error: "Product not found" });
+    return;
+  }
+
+  const productKnowledgeMatch = path.match(/^\/api\/products\/([^/]+)\/knowledge$/);
+  if (productKnowledgeMatch && request.method === "GET") {
+    const productKnowledge = await repository.getProductKnowledge(productKnowledgeMatch[1] as ProductId);
+    sendJson(response, productKnowledge ? 200 : 404, productKnowledge ?? { error: "Product not found" });
     return;
   }
 

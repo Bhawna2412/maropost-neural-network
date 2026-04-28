@@ -76,9 +76,9 @@ const chunkId = (artifactId: string, index: number, content: string) =>
 
 export const buildChunksForArtifact = (artifact: SourceArtifactRecord): KnowledgeChunkRecord[] => {
   if (
-    (artifact.artifactType !== "article" && artifact.artifactType !== "discussion") ||
+    (artifact.artifactType !== "article" && artifact.artifactType !== "discussion" && artifact.artifactType !== "api-response") ||
     artifact.mappingStatus !== "mapped" ||
-    artifact.mappingScope !== "product"
+    (artifact.mappingScope !== "product" && artifact.mappingScope !== "global")
   ) {
     return [];
   }

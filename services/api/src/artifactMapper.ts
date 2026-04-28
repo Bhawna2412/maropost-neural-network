@@ -444,6 +444,21 @@ const classifyOne = (artifact: SourceArtifactRecord): ArtifactMappingResult => {
     });
   }
 
+  if (artifact.sourceFamily === "api-docs" || artifact.artifactType === "api-response") {
+    const raw = rawObject(artifact);
+    const group = typeof raw.group === "string" ? raw.group : "Endpoint Registry";
+    return result(artifact, {
+      productId: null,
+      moduleId: null,
+      branchId: "api-documentation",
+      mappingScope: "global",
+      mappingStatus: "mapped",
+      mappingConfidence: 0.8,
+      ontologyPath: ["Maropost", "API Documentation", group, artifact.title],
+      rationale: "Mapped to global Vanilla API v2 documentation evidence."
+    });
+  }
+
   const slugRulePath = categoryPaths.find((path) => categorySlugRules[path]);
   const slugRule = slugRulePath ? categorySlugRules[slugRulePath] : null;
   if (slugRule) {

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { apiEndpointRegistry } from "../../../packages/core/src/index.ts";
 import type { ConnectorConfigRecord, SourceArtifactRecord } from "../../../packages/core/src/index.ts";
 
 interface GalaxyListResponse {
@@ -152,6 +153,9 @@ export class GalaxyClient {
     if (!this.token) {
       throw new Error("GALAXY_BEARER_TOKEN is required before live Galaxy ingestion can run.");
     }
+    if (config.sourceFamily === "api-docs") {
+      return this.discoverApiDocs(config);
+    }
 
     const targets = [
       { path: "/categories", type: "category" as const },
@@ -175,7 +179,7 @@ export class GalaxyClient {
     );
     const categoryRecords = targetRecords.get("/categories") ?? [];
     const categoryBreadcrumbs = this.buildCategoryBreadcrumbs(categoryRecords);
-    const discussionRecords = config.sourceFamily === "api-docs" ? [] : await this.fetchCategoryDiscussions(config.baseUrl, categoryRecords);
+    const discussionRecords = await this.fetchCategoryDiscussions(config.baseUrl, categoryRecords);
     targetRecords.set("/discussions", discussionRecords);
 
     for (const target of [...targets, { path: "/discussions", type: "discussion" as const }]) {
@@ -215,6 +219,50 @@ export class GalaxyClient {
     }
 
     return artifacts;
+  }
+
+  private discoverApiDocs(config: ConnectorConfigRecord): SourceArtifactRecord[] {
+    const discoveredAt = new Date().toISOString();
+    return apiEndpointRegistry.map((endpoint) => {
+      const sourceUrl = `${config.baseUrl.replace(/\/$/, "")}${endpoint.path}`;
+      const title = `${endpoint.method} ${endpoint.path}`;
+      const raw = {
+        ...endpoint,
+        name: title,
+        url: sourceUrl,
+        body: [
+          `${endpoint.method} ${endpoint.path}`,
+          `Group: ${endpoint.group}`,
+          `Purpose: ${endpoint.purpose}`,
+          `Authentication: ${endpoint.auth}`,
+          `Owner: ${endpoint.owner}`,
+          "This endpoint record is part of the Vanilla API v2 source contract used by Maropost Neural Network for ingestion, governance, and developer intelligence."
+        ].join("\n\n")
+      };
+      const hash = contentHash({ title, sourceUrl, artifactType: "api-response", raw });
+      return {
+        id: artifactId(config.id, "api-response", sourceUrl),
+        connectorId: config.id,
+        sourceFamily: config.sourceFamily,
+        productId: null,
+        moduleId: null,
+        branchId: "api-documentation",
+        mappingScope: "global",
+        mappingStatus: "unmapped",
+        mappingConfidence: null,
+        mappingRationale: null,
+        ontologyPath: [],
+        sourceUrl,
+        title,
+        artifactType: "api-response",
+        raw,
+        contentHash: hash,
+        artifactVersion: 1,
+        contentChangedAt: discoveredAt,
+        discoveredAt,
+        lastFetchedAt: discoveredAt
+      };
+    });
   }
 
   private async fetchJson<T>(baseUrl: string, path: string): Promise<T> {
