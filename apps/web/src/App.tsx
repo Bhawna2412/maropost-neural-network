@@ -85,7 +85,7 @@ export function App() {
     [data.products]
   );
   const hiddenProducts = useMemo(
-    () => data.products.filter((product) => product.visibilityStatus === "hidden"),
+    () => data.products.filter((product) => product.visibilityStatus !== "active"),
     [data.products]
   );
   const selectedProduct =

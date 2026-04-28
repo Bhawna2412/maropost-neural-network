@@ -8,7 +8,8 @@ export type ProductId =
   | "da-vinci-ai"
   | "inboxaware"
   | "jetsend"
-  | "retail-cloud";
+  | "retail-cloud"
+  | "category-x";
 
 export type BranchId =
   | "help-articles"
@@ -53,6 +54,7 @@ export type RelationshipType =
   | "training_reference"
   | "api_doc_reference"
   | "suggested_next_step"
+  | "potential_future_evidence"
   | "uat_evidence_for"
   | "source_supports_claim";
 
@@ -117,8 +119,8 @@ export interface MaropostProduct {
   galaxyHubUrl: string;
   description: string;
   status: "seeded" | "configured" | "needs-review";
-  shellType: "core" | "legacy" | "pipeline";
-  visibilityStatus: "active" | "hidden";
+  shellType: "core" | "legacy" | "pipeline" | "draft";
+  visibilityStatus: "active" | "hidden" | "admin-only";
   branches: ProductBranch[];
   modules: ProductModule[];
 }

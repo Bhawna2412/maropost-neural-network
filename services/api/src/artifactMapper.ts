@@ -18,7 +18,8 @@ const productAliases: Record<ProductId, string[]> = {
   "da-vinci-ai": ["da vinci ai", "davinci", "da-vinci-ai"],
   inboxaware: ["inboxaware", "inbox aware"],
   jetsend: ["jetsend", "jet send"],
-  "retail-cloud": ["retail cloud", "retail-cloud"]
+  "retail-cloud": ["retail cloud", "retail-cloud"],
+  "category-x": ["category x", "unassigned repository", "product releases", "reported posts"]
 };
 
 const moduleAliases: Record<string, string[]> = {
@@ -240,14 +241,14 @@ const classifyOne = (artifact: SourceArtifactRecord): ArtifactMappingResult => {
 
   if (categoryXPaths.has(sourcePath)) {
     return result(artifact, {
-      productId: null,
-      moduleId: null,
+      productId: "category-x",
+      moduleId: "unassigned-repository",
       branchId: null,
-      mappingScope: "global",
+      mappingScope: "product",
       mappingStatus: "needs-review",
       mappingConfidence: 0.6,
       ontologyPath: ["Maropost", "Category X", artifact.title],
-      rationale: "Mapped to Maropost Category X for deprecated or repurposed hub links."
+      rationale: "Mapped to admin-only Category X staging shell for deprecated or repurposed hub links."
     });
   }
 

@@ -434,8 +434,71 @@ export class KnowledgeRepository {
           JSON.stringify(result.ontologyPath)
         ]
       );
+
+      if (result.productId === "category-x") {
+        await this.storeCategoryXRelationship(result);
+      }
     }
     return results.length;
+  }
+
+  private async storeCategoryXRelationship(result: ArtifactMappingResult) {
+    if (!this.pool) {
+      return;
+    }
+
+    const artifact = await this.pool.query<{ title: string; source_url: string }>(
+      "select title, source_url from source_artifacts where id = $1",
+      [result.artifactId]
+    );
+    const artifactRow = artifact.rows[0];
+    if (!artifactRow) {
+      return;
+    }
+
+    const categoryNodeId = "product-category-x";
+    const sourceNodeId = `source-artifact-${result.artifactId}`;
+
+    await this.pool.query(
+      `insert into knowledge_nodes (id, node_type, label, product_id, metadata)
+       values ($1, 'product', 'Category X', 'category-x', $2)
+       on conflict (id) do update set label = excluded.label, product_id = excluded.product_id, metadata = excluded.metadata`,
+      [
+        categoryNodeId,
+        JSON.stringify({
+          visibilityStatus: "admin-only",
+          shellType: "draft"
+        })
+      ]
+    );
+
+    await this.pool.query(
+      `insert into knowledge_nodes (id, node_type, label, product_id, metadata)
+       values ($1, 'source-url', $2, 'category-x', $3)
+       on conflict (id) do update set label = excluded.label, product_id = excluded.product_id, metadata = excluded.metadata`,
+      [
+        sourceNodeId,
+        artifactRow.title,
+        JSON.stringify({
+          sourceUrl: artifactRow.source_url,
+          ontologyPath: result.ontologyPath,
+          mappingStatus: result.mappingStatus
+        })
+      ]
+    );
+
+    await this.pool.query(
+      `insert into relationship_records (
+         id, from_node_id, to_node_id, relationship_type, source, confidence, last_verified_at
+       ) values ($1, $2, $3, 'potential_future_evidence', 'parser', $4, now())
+       on conflict (id) do update set confidence = excluded.confidence, last_verified_at = excluded.last_verified_at`,
+      [
+        `rel-${result.artifactId}-potential-future-evidence`,
+        sourceNodeId,
+        categoryNodeId,
+        result.mappingConfidence ?? 0.6
+      ]
+    );
   }
 
   async createIngestionRun(connectorId: string): Promise<IngestionRunRecord> {

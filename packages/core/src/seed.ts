@@ -227,6 +227,19 @@ export const products: MaropostProduct[] = [
     modules: [
       { id: "retail-operations", label: "Retail Operations", description: "Legacy retail cloud operations and knowledge.", featureCount: 0, taskCount: 0, evidenceCount: 0, openSignals: 0 }
     ]
+  },
+  {
+    id: "category-x",
+    label: "Category X",
+    galaxyHubUrl: "https://galaxy.maropost.com/categories/product-releases",
+    description: "Admin-only staging shell for preserved Galaxy links that are not ready to influence user answers.",
+    status: "needs-review",
+    shellType: "draft",
+    visibilityStatus: "admin-only",
+    branches: branchTemplate("category-x"),
+    modules: [
+      { id: "unassigned-repository", label: "Unassigned Repository", description: "Preserved future-use links awaiting product, module, feature, or task assignment.", featureCount: 0, taskCount: 0, evidenceCount: 0, openSignals: 0 }
+    ]
   }
 ];
 
