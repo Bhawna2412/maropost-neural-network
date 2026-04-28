@@ -575,6 +575,17 @@ h2 {
   border-color: var(--accent);
 }
 
+.artifact-filters button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.artifact-filters .run-map-button {
+  color: #ffffff;
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+}
+
 .artifact-counts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -597,6 +608,40 @@ h2 {
   color: var(--text);
   font-size: 22px;
   line-height: 1.1;
+}
+
+.mapping-counts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+}
+
+.mapping-counts span,
+.mapping-pill {
+  min-height: 26px;
+  padding: 5px 8px;
+  color: var(--muted);
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mapping-pill.unmapped {
+  color: #7b4a09;
+  background: #fff3d8;
+}
+
+.mapping-pill.mapped {
+  color: #2e604f;
+  background: #e5f5ef;
+}
+
+.mapping-pill.needs-review {
+  color: #8f1c35;
+  background: #ffe8ee;
 }
 
 .artifact-table {
@@ -646,24 +691,6 @@ h2 {
   font-size: 12px;
 }
 
-.artifact-meta .mapping-pill {
-  font-weight: 700;
-}
-
-.artifact-meta .mapping-pill.unmapped {
-  color: #7b4a09;
-  background: #fff3d8;
-}
-
-.artifact-meta .mapping-pill.mapped {
-  color: #2e604f;
-  background: #e5f5ef;
-}
-
-.artifact-meta .mapping-pill.needs-review {
-  color: #8f1c35;
-  background: #ffe8ee;
-}
 
 .panel {
   padding: 18px;

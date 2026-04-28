@@ -221,3 +221,20 @@ export interface SourceArtifactRecord {
   discoveredAt: string;
   lastFetchedAt: string;
 }
+
+export interface ArtifactMappingResult {
+  artifactId: string;
+  productId: ProductId | null;
+  moduleId: string | null;
+  mappingStatus: SourceArtifactRecord["mappingStatus"];
+  mappingConfidence: number | null;
+  rationale: string;
+}
+
+export interface ArtifactMappingRun {
+  total: number;
+  mapped: number;
+  needsReview: number;
+  unmapped: number;
+  results: ArtifactMappingResult[];
+}

@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { createServer } from "node:http";
+import { classifyArtifacts } from "./artifactMapper.ts";
 import { GalaxyClient } from "./galaxyClient.ts";
 import { KnowledgeRepository } from "./repository.ts";
 import type { SourceArtifactRecord } from "../../../packages/core/src/index.ts";
@@ -132,6 +133,19 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
 
   if (path === "/api/source-artifacts/counts" && request.method === "GET") {
     sendJson(response, 200, await repository.getSourceArtifactCounts());
+    return;
+  }
+
+  if (path === "/api/source-artifacts/mapping-counts" && request.method === "GET") {
+    sendJson(response, 200, await repository.getSourceMappingCounts());
+    return;
+  }
+
+  if (path === "/api/source-artifacts/classify" && request.method === "POST") {
+    const artifacts = await repository.getSourceArtifacts({ limit: 250 });
+    const run = classifyArtifacts(artifacts);
+    const updated = await repository.updateArtifactMappings(run.results);
+    sendJson(response, 200, { ...run, updated });
     return;
   }
 

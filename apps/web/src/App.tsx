@@ -17,7 +17,7 @@ import {
   Sparkles,
   TestTubeDiagonal
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   apiEndpointRegistry,
   connectorConfigs,
@@ -52,6 +52,7 @@ interface AppData {
   connectorConfigs: ConnectorConfigRecord[];
   sourceArtifacts: SourceArtifactRecord[];
   sourceArtifactCounts: Record<string, number>;
+  sourceMappingCounts: Record<string, number>;
   stackedApps: typeof stackedApps;
   storageMode: "seed" | "postgres";
 }
@@ -66,6 +67,7 @@ const seedData: AppData = {
   connectorConfigs,
   sourceArtifacts: [],
   sourceArtifactCounts: {},
+  sourceMappingCounts: {},
   stackedApps,
   storageMode: "seed"
 };
@@ -77,29 +79,52 @@ export function App() {
   const [selectedProductId, setSelectedProductId] = useState<ProductId>("retail-express");
   const [apiStatus, setApiStatus] = useState<"loading" | "connected" | "fallback">("loading");
   const [artifactFilter, setArtifactFilter] = useState<"all" | SourceArtifactRecord["artifactType"]>("all");
+  const [mappingStatus, setMappingStatus] = useState<"idle" | "running" | "done" | "failed">("idle");
   const selectedProduct = data.products.find((product) => product.id === selectedProductId) ?? data.products[0];
 
+  const loadBootstrap = useCallback(
+    () => {
+      const controller = new AbortController();
+      const promise = fetch(`${apiBaseUrl}/api/bootstrap`, { signal: controller.signal })
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(`API returned ${response.status}`);
+          }
+          return response.json() as Promise<AppData>;
+        })
+        .then((payload) => {
+          setData(payload);
+          setApiStatus("connected");
+        })
+        .catch((error: unknown) => {
+          if (error instanceof DOMException && error.name === "AbortError") {
+            return;
+          }
+          setApiStatus("fallback");
+        });
+      return { controller, promise };
+    },
+    []
+  );
+
   useEffect(() => {
-    const controller = new AbortController();
-    fetch(`${apiBaseUrl}/api/bootstrap`, { signal: controller.signal })
+    const { controller } = loadBootstrap();
+    return () => controller.abort();
+  }, [loadBootstrap]);
+
+  const runArtifactMapping = () => {
+    setMappingStatus("running");
+    fetch(`${apiBaseUrl}/api/source-artifacts/classify`, { method: "POST" })
       .then((response) => {
         if (!response.ok) {
-          throw new Error(`API returned ${response.status}`);
+          throw new Error(`Mapping returned ${response.status}`);
         }
-        return response.json() as Promise<AppData>;
+        return response.json();
       })
-      .then((payload) => {
-        setData(payload);
-        setApiStatus("connected");
-      })
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return;
-        }
-        setApiStatus("fallback");
-      });
-    return () => controller.abort();
-  }, []);
+      .then(() => loadBootstrap().promise)
+      .then(() => setMappingStatus("done"))
+      .catch(() => setMappingStatus("failed"));
+  };
 
   const totals = useMemo(() => {
     const totalBranches = data.products.reduce((sum, product) => sum + product.branches.length, 0);
@@ -266,7 +291,7 @@ export function App() {
             <div>
               <p className="eyebrow">Live Galaxy ingestion</p>
               <h2>Source Artifacts</h2>
-              <p>Persisted categories, knowledge bases, and articles pulled from Galaxy. Product and module links stay unmapped until classification is built.</p>
+              <p>Persisted categories, knowledge bases, and articles pulled from Galaxy with product/module mapping status and confidence.</p>
             </div>
             <div className="artifact-filters" aria-label="Artifact type filters">
               <SlidersHorizontal size={17} aria-hidden />
@@ -280,6 +305,9 @@ export function App() {
                   {type === "all" ? "All" : type}
                 </button>
               ))}
+              <button type="button" className="run-map-button" onClick={runArtifactMapping} disabled={mappingStatus === "running"}>
+                {mappingStatus === "running" ? "Mapping" : "Run mapping"}
+              </button>
             </div>
           </div>
 
@@ -290,6 +318,16 @@ export function App() {
                 {type}
               </span>
             ))}
+          </div>
+
+          <div className="mapping-counts" aria-label="Source mapping counts">
+            {Object.entries(data.sourceMappingCounts).map(([status, count]) => (
+              <span className={`mapping-pill ${status}`} key={status}>
+                {count} {status}
+              </span>
+            ))}
+            {mappingStatus === "done" && <span>Mapping run completed</span>}
+            {mappingStatus === "failed" && <span className="mapping-pill needs-review">Mapping run failed</span>}
           </div>
 
           <div className="artifact-table">

@@ -20,6 +20,7 @@ import type {
   MaropostProduct,
   ProductId,
   SourceArtifactRecord,
+  ArtifactMappingResult,
   UatEvidenceRecord
 } from "../../../packages/core/src/index.ts";
 
@@ -35,6 +36,7 @@ export interface KnowledgeState {
   connectorConfigs: ConnectorConfigRecord[];
   sourceArtifacts: SourceArtifactRecord[];
   sourceArtifactCounts: Record<string, number>;
+  sourceMappingCounts: Record<string, number>;
   stackedApps: typeof stackedApps;
   storageMode: "seed" | "postgres";
 }
@@ -75,6 +77,7 @@ export class KnowledgeRepository {
         connectorConfigs,
         sourceArtifacts: [],
         sourceArtifactCounts: {},
+        sourceMappingCounts: {},
         stackedApps,
         storageMode: "seed"
       };
@@ -90,6 +93,7 @@ export class KnowledgeRepository {
       connectorConfigs: await this.getConnectorConfigs(),
       sourceArtifacts: await this.getSourceArtifacts({ limit: 50 }),
       sourceArtifactCounts: await this.getSourceArtifactCounts(),
+      sourceMappingCounts: await this.getSourceMappingCounts(),
       stackedApps,
       storageMode: "postgres"
     };
@@ -291,7 +295,7 @@ export class KnowledgeRepository {
       connectorId: row.connector_id,
       sourceFamily: row.source_family,
       productId: row.product_id,
-      moduleId: row.module_id,
+      moduleId: row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id,
       mappingStatus: row.mapping_status,
       mappingConfidence: row.mapping_confidence === null ? null : Number(row.mapping_confidence),
       sourceUrl: row.source_url,
@@ -340,7 +344,7 @@ export class KnowledgeRepository {
       connectorId: row.connector_id,
       sourceFamily: row.source_family,
       productId: row.product_id,
-      moduleId: row.module_id,
+      moduleId: row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id,
       mappingStatus: row.mapping_status,
       mappingConfidence: row.mapping_confidence === null ? null : Number(row.mapping_confidence),
       sourceUrl: row.source_url,
@@ -363,6 +367,45 @@ export class KnowledgeRepository {
     );
 
     return Object.fromEntries(result.rows.map((row) => [row.artifact_type, Number(row.count)]));
+  }
+
+  async getSourceMappingCounts(): Promise<Record<string, number>> {
+    if (!this.pool) {
+      return {};
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<{ mapping_status: string; count: string }>(
+      "select mapping_status, count(*) from source_artifacts group by mapping_status order by mapping_status"
+    );
+
+    return Object.fromEntries(result.rows.map((row) => [row.mapping_status, Number(row.count)]));
+  }
+
+  async updateArtifactMappings(results: ArtifactMappingResult[]) {
+    if (!this.pool || results.length === 0) {
+      return 0;
+    }
+
+    await this.initialize();
+    for (const result of results) {
+      await this.pool.query(
+        `update source_artifacts
+         set product_id = $2,
+             module_id = case when $2::text is null or $3::text is null then null else concat($2::text, '-', $3::text) end,
+             mapping_status = $4,
+             mapping_confidence = $5
+         where id = $1`,
+        [
+          result.artifactId,
+          result.productId,
+          result.moduleId,
+          result.mappingStatus,
+          result.mappingConfidence
+        ]
+      );
+    }
+    return results.length;
   }
 
   async createIngestionRun(connectorId: string): Promise<IngestionRunRecord> {
