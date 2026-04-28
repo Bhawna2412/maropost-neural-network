@@ -1,0 +1,182 @@
+export type ProductId =
+  | "commerce-cloud"
+  | "marketing-cloud"
+  | "merchandising-cloud"
+  | "service-cloud"
+  | "neto-by-maropost"
+  | "retail-express";
+
+export type BranchId =
+  | "help-articles"
+  | "release-notes"
+  | "api-documentation"
+  | "resources-blogs"
+  | "community-discussions"
+  | "product-ideas"
+  | "training-videos";
+
+export type EvidenceTier = "tier-1" | "tier-2" | "tier-3" | "tier-4" | "tier-5";
+
+export type SourceFamily =
+  | "galaxy-help"
+  | "release-notes"
+  | "api-docs"
+  | "training-video"
+  | "community"
+  | "product-ideas"
+  | "resources-blogs"
+  | "uat-observation";
+
+export type UserRole =
+  | "merchant"
+  | "store-staff"
+  | "admin"
+  | "developer"
+  | "support-agent"
+  | "technical-writer"
+  | "product-manager"
+  | "customer-success"
+  | "future-customer";
+
+export type RelationshipType =
+  | "product_root_hub"
+  | "branch_hub"
+  | "canonical_url"
+  | "related_article"
+  | "module_dependency"
+  | "cross_product_dependency"
+  | "release_note_reference"
+  | "training_reference"
+  | "api_doc_reference"
+  | "suggested_next_step"
+  | "uat_evidence_for"
+  | "source_supports_claim";
+
+export interface KnowledgeNodeRef {
+  id: string;
+  type:
+    | "maropost"
+    | "product"
+    | "branch"
+    | "module"
+    | "feature"
+    | "task"
+    | "folder"
+    | "article"
+    | "section"
+    | "chunk"
+    | "evidence"
+    | "truth"
+    | "source-url"
+    | "api-endpoint"
+    | "training-asset"
+    | "release-note";
+  label: string;
+}
+
+export interface LinkRelationship {
+  id: string;
+  fromNode: KnowledgeNodeRef;
+  toNode: KnowledgeNodeRef;
+  relationshipType: RelationshipType;
+  source: "connector" | "parser" | "admin" | "inference" | "user_feedback";
+  confidence: number;
+  createdAt: string;
+  lastVerifiedAt: string | null;
+}
+
+export interface ProductBranch {
+  id: BranchId;
+  label: string;
+  sourceFamily: SourceFamily;
+  evidenceTier: EvidenceTier;
+  purpose: string;
+  hubUrlPattern: string;
+  configured: boolean;
+  discoveredCount: number;
+  health: "not-configured" | "healthy" | "warning" | "failed";
+}
+
+export interface ProductModule {
+  id: string;
+  label: string;
+  description: string;
+  featureCount: number;
+  taskCount: number;
+  evidenceCount: number;
+  openSignals: number;
+}
+
+export interface MaropostProduct {
+  id: ProductId;
+  label: string;
+  galaxyHubUrl: string;
+  description: string;
+  status: "seeded" | "configured" | "needs-review";
+  branches: ProductBranch[];
+  modules: ProductModule[];
+}
+
+export interface ApiEndpointRegistryEntry {
+  id: string;
+  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  path: string;
+  group: string;
+  purpose: string;
+  auth: "bearer" | "public" | "unknown";
+  owner: "hierarchy" | "content" | "media" | "governance" | "ops" | "search";
+  lastVerifiedAt: string | null;
+}
+
+export interface UatEvidenceRecord {
+  id: string;
+  productId: ProductId;
+  moduleId: string;
+  feature: string;
+  task: string;
+  role: UserRole;
+  uiPath: string;
+  environment: "uat" | "staging" | "demo" | "production-observation";
+  buildVersion: string;
+  observedBehavior: string;
+  expectedBehavior: string;
+  result: "pass" | "fail" | "blocked" | "changed" | "unknown";
+  reviewStatus: "unreviewed" | "reviewed" | "disputed" | "superseded";
+  freshness: "current" | "stale" | "unknown";
+  evidenceTier: Extract<EvidenceTier, "tier-5">;
+  capturedAt: string;
+}
+
+export interface ManagedConfigRecord {
+  id: string;
+  area:
+    | "product-data"
+    | "source-rules"
+    | "connector-policy"
+    | "navigation"
+    | "dashboard"
+    | "design-token"
+    | "evidence-policy";
+  label: string;
+  state: "draft" | "published" | "archived";
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface KnowledgeQualitySignal {
+  id: string;
+  label: string;
+  productId: ProductId;
+  moduleId: string;
+  type:
+    | "stale-evidence-candidate"
+    | "missing-coverage-candidate"
+    | "weak-evidence"
+    | "unmapped-content"
+    | "broken-relationship"
+    | "low-confidence-answer";
+  severity: "low" | "medium" | "high";
+  sourceCount: number;
+  createdAt: string;
+}

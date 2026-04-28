@@ -1,0 +1,127 @@
+-- Maropost Neural Network phase 1 foundation schema.
+-- This file captures the first stable storage contract for the knowledge substrate.
+
+create table if not exists products (
+  id text primary key,
+  label text not null,
+  galaxy_hub_url text not null,
+  description text not null,
+  status text not null check (status in ('seeded', 'configured', 'needs-review')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists product_branches (
+  id text primary key,
+  product_id text not null references products(id),
+  branch_key text not null,
+  label text not null,
+  source_family text not null,
+  evidence_tier text not null,
+  purpose text not null,
+  hub_url_pattern text not null,
+  configured boolean not null default false,
+  health text not null default 'not-configured',
+  unique (product_id, branch_key)
+);
+
+create table if not exists product_modules (
+  id text primary key,
+  product_id text not null references products(id),
+  module_key text not null,
+  label text not null,
+  description text not null,
+  unique (product_id, module_key)
+);
+
+create table if not exists knowledge_nodes (
+  id text primary key,
+  node_type text not null,
+  label text not null,
+  product_id text references products(id),
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists relationship_records (
+  id text primary key,
+  from_node_id text not null references knowledge_nodes(id),
+  to_node_id text not null references knowledge_nodes(id),
+  relationship_type text not null,
+  source text not null,
+  confidence numeric(5, 4) not null check (confidence >= 0 and confidence <= 1),
+  created_at timestamptz not null default now(),
+  last_verified_at timestamptz
+);
+
+create table if not exists api_endpoint_registry (
+  id text primary key,
+  method text not null,
+  path text not null,
+  endpoint_group text not null,
+  purpose text not null,
+  auth_type text not null,
+  owner text not null,
+  last_verified_at timestamptz,
+  unique (method, path)
+);
+
+create table if not exists managed_config_records (
+  id text primary key,
+  area text not null,
+  label text not null,
+  state text not null check (state in ('draft', 'published', 'archived')),
+  version integer not null default 1,
+  config jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  updated_by text not null
+);
+
+create table if not exists evidence_records (
+  id text primary key,
+  evidence_type text not null,
+  source_family text not null,
+  evidence_tier text not null,
+  product_id text references products(id),
+  module_id text references product_modules(id),
+  source_url text,
+  title text not null,
+  summary text not null,
+  freshness text not null default 'unknown',
+  confidence numeric(5, 4) not null default 0.5,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists uat_evidence_records (
+  id text primary key references evidence_records(id),
+  feature text not null,
+  task text not null,
+  user_role text not null,
+  ui_path text not null,
+  environment text not null,
+  build_version text not null,
+  observed_behavior text not null,
+  expected_behavior text not null,
+  result text not null check (result in ('pass', 'fail', 'blocked', 'changed', 'unknown')),
+  review_status text not null check (review_status in ('unreviewed', 'reviewed', 'disputed', 'superseded')),
+  captured_at timestamptz not null
+);
+
+create table if not exists knowledge_quality_signals (
+  id text primary key,
+  product_id text not null references products(id),
+  module_id text references product_modules(id),
+  signal_type text not null,
+  label text not null,
+  severity text not null check (severity in ('low', 'medium', 'high')),
+  source_count integer not null default 0,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists relationship_records_from_idx on relationship_records(from_node_id);
+create index if not exists relationship_records_to_idx on relationship_records(to_node_id);
+create index if not exists evidence_records_product_idx on evidence_records(product_id);
+create index if not exists evidence_records_source_family_idx on evidence_records(source_family);
+create index if not exists quality_signals_product_idx on knowledge_quality_signals(product_id);
