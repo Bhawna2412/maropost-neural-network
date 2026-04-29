@@ -5,6 +5,8 @@ import { GalaxyClient } from "./galaxyClient.ts";
 import { KnowledgeRepository } from "./repository.ts";
 import type {
   BranchId,
+  ManagedConfigRecord,
+  MaropostProduct,
   ProductId,
   SourceArtifactRecord,
   TruthAssertionRecord,
@@ -24,7 +26,7 @@ const sendJson = (response: import("node:http").ServerResponse, status: number, 
   response.writeHead(status, {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "content-type, authorization",
-    "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, OPTIONS",
     "Content-Type": "application/json; charset=utf-8"
   });
   response.end(JSON.stringify(payload, null, 2));
@@ -139,10 +141,55 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  const productAdminMatch = path.match(/^\/api\/products\/([^/]+)$/);
+  if (productAdminMatch && request.method === "PATCH") {
+    const body = await readJsonBody(request);
+    const product = await repository.updateProductShell(productAdminMatch[1] as ProductId, {
+      label: optionalTextBodyValue(body, "label") ?? undefined,
+      galaxyHubUrl: optionalTextBodyValue(body, "galaxyHubUrl") ?? undefined,
+      description: optionalTextBodyValue(body, "description") ?? undefined,
+      status: optionalTextBodyValue(body, "status") as MaropostProduct["status"] | undefined,
+      shellType: optionalTextBodyValue(body, "shellType") as MaropostProduct["shellType"] | undefined,
+      visibilityStatus: optionalTextBodyValue(body, "visibilityStatus") as MaropostProduct["visibilityStatus"] | undefined
+    });
+    sendJson(response, product ? 200 : 404, product ?? { error: "Product not found" });
+    return;
+  }
+
   const productMatch = path.match(/^\/api\/products\/([^/]+)$/);
   if (productMatch && request.method === "GET") {
     const product = state.products.find((item) => item.id === productMatch[1]);
     sendJson(response, product ? 200 : 404, product ?? { error: "Product not found" });
+    return;
+  }
+
+  const productBranchAdminMatch = path.match(/^\/api\/products\/([^/]+)\/branches\/([^/]+)$/);
+  if (productBranchAdminMatch && (request.method === "PUT" || request.method === "PATCH")) {
+    const body = await readJsonBody(request);
+    const branch = await repository.upsertProductBranch(productBranchAdminMatch[1] as ProductId, {
+      id: productBranchAdminMatch[2] as BranchId,
+      label: textBodyValue(body, "label") || productBranchAdminMatch[2],
+      sourceFamily: (textBodyValue(body, "sourceFamily") || "galaxy-help") as MaropostProduct["branches"][number]["sourceFamily"],
+      evidenceTier: (textBodyValue(body, "evidenceTier") || "tier-1") as MaropostProduct["branches"][number]["evidenceTier"],
+      purpose: textBodyValue(body, "purpose") || "Managed source branch.",
+      hubUrlPattern: textBodyValue(body, "hubUrlPattern") || "/",
+      configured: typeof body.configured === "boolean" ? body.configured : true,
+      discoveredCount: 0,
+      health: (textBodyValue(body, "health") || "healthy") as MaropostProduct["branches"][number]["health"]
+    });
+    sendJson(response, branch ? 200 : 404, branch ?? { error: "Product not found" });
+    return;
+  }
+
+  const productModuleAdminMatch = path.match(/^\/api\/products\/([^/]+)\/modules\/([^/]+)$/);
+  if (productModuleAdminMatch && (request.method === "PUT" || request.method === "PATCH")) {
+    const body = await readJsonBody(request);
+    const module = await repository.upsertProductModule(productModuleAdminMatch[1] as ProductId, {
+      id: productModuleAdminMatch[2],
+      label: textBodyValue(body, "label") || productModuleAdminMatch[2],
+      description: textBodyValue(body, "description") || "Managed product module."
+    });
+    sendJson(response, module ? 200 : 404, module ?? { error: "Product not found" });
     return;
   }
 
@@ -337,7 +384,29 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
   }
 
   if (path === "/api/config" && request.method === "GET") {
-    sendJson(response, 200, state.managedConfigs);
+    sendJson(response, 200, await repository.getManagedConfigs());
+    return;
+  }
+
+  if (path === "/api/config" && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const id = textBodyValue(body, "id");
+    const area = textBodyValue(body, "area") as ManagedConfigRecord["area"];
+    const label = textBodyValue(body, "label");
+    if (!id || !area || !label) {
+      sendJson(response, 400, { error: "Expected id, area, and label" });
+      return;
+    }
+    const config = await repository.upsertManagedConfig({
+      id,
+      area,
+      label,
+      state: (textBodyValue(body, "state") || "draft") as ManagedConfigRecord["state"],
+      version: Number.parseInt(textBodyValue(body, "version") || "1", 10),
+      config: body.config && typeof body.config === "object" && !Array.isArray(body.config) ? (body.config as Record<string, unknown>) : {},
+      updatedBy: textBodyValue(body, "updatedBy") || "admin"
+    });
+    sendJson(response, 200, config);
     return;
   }
 

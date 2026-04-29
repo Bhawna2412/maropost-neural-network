@@ -319,7 +319,7 @@ export class KnowledgeRepository {
       uatEvidence: await this.getUatEvidence(),
       qualitySignals: await this.getQualitySignals(),
       apiEndpointRegistry,
-      managedConfigs,
+      managedConfigs: await this.getManagedConfigs(),
       connectorConfigs: await this.getConnectorConfigs(),
       sourceArtifacts: await this.getSourceArtifacts({ limit: 50 }),
       sourceArtifactCounts: await this.getSourceArtifactCounts(),
@@ -526,6 +526,147 @@ export class KnowledgeRepository {
       lastRunAt: row.last_run_at?.toISOString() ?? null,
       lastStatus: row.last_status
     }));
+  }
+
+  async getManagedConfigs(): Promise<ManagedConfigRecord[]> {
+    if (!this.pool) {
+      return managedConfigs;
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<{
+      id: string;
+      area: ManagedConfigRecord["area"];
+      label: string;
+      state: ManagedConfigRecord["state"];
+      version: number;
+      config: Record<string, unknown>;
+      updated_at: Date;
+      updated_by: string;
+    }>("select id, area, label, state, version, config, updated_at, updated_by from managed_config_records order by area, label");
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      area: row.area,
+      label: row.label,
+      state: row.state,
+      version: row.version,
+      config: row.config,
+      updatedAt: row.updated_at.toISOString(),
+      updatedBy: row.updated_by
+    }));
+  }
+
+  async upsertManagedConfig(input: Omit<ManagedConfigRecord, "updatedAt">): Promise<ManagedConfigRecord> {
+    if (!this.pool) {
+      throw new Error("Postgres storage is required for managed configuration.");
+    }
+
+    await this.initialize();
+    await this.pool.query(
+      `insert into managed_config_records (id, area, label, state, version, config, updated_at, updated_by)
+       values ($1, $2, $3, $4, $5, $6, now(), $7)
+       on conflict (id) do update set area = excluded.area, label = excluded.label,
+       state = excluded.state, version = managed_config_records.version + 1,
+       config = excluded.config, updated_at = now(), updated_by = excluded.updated_by`,
+      [input.id, input.area, input.label, input.state, input.version, JSON.stringify(input.config ?? {}), input.updatedBy]
+    );
+    const config = (await this.getManagedConfigs()).find((item) => item.id === input.id);
+    if (!config) {
+      throw new Error("Failed to read saved managed config.");
+    }
+    return config;
+  }
+
+  async updateProductShell(
+    productId: ProductId,
+    patch: Partial<Pick<MaropostProduct, "label" | "galaxyHubUrl" | "description" | "status" | "shellType" | "visibilityStatus">>
+  ): Promise<MaropostProduct | null> {
+    if (!this.pool) {
+      return null;
+    }
+
+    await this.initialize();
+    const existing = (await this.getProducts()).find((product) => product.id === productId);
+    if (!existing) {
+      return null;
+    }
+    await this.pool.query(
+      `update products set label = $2, galaxy_hub_url = $3, description = $4, status = $5,
+       shell_type = $6, visibility_status = $7, updated_at = now()
+       where id = $1`,
+      [
+        productId,
+        patch.label ?? existing.label,
+        patch.galaxyHubUrl ?? existing.galaxyHubUrl,
+        patch.description ?? existing.description,
+        patch.status ?? existing.status,
+        patch.shellType ?? existing.shellType,
+        patch.visibilityStatus ?? existing.visibilityStatus
+      ]
+    );
+    await this.ensureProductGraphNode(productId);
+    return (await this.getProducts()).find((product) => product.id === productId) ?? null;
+  }
+
+  async upsertProductBranch(
+    productId: ProductId,
+    branch: MaropostProduct["branches"][number]
+  ): Promise<MaropostProduct["branches"][number] | null> {
+    if (!this.pool) {
+      return null;
+    }
+
+    await this.initialize();
+    await this.pool.query(
+      `insert into product_branches (
+        id, product_id, branch_key, label, source_family, evidence_tier, purpose, hub_url_pattern, configured, health
+      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      on conflict (product_id, branch_key) do update set label = excluded.label,
+      source_family = excluded.source_family, evidence_tier = excluded.evidence_tier,
+      purpose = excluded.purpose, hub_url_pattern = excluded.hub_url_pattern,
+      configured = excluded.configured, health = excluded.health`,
+      [
+        `${productId}-${branch.id}`,
+        productId,
+        branch.id,
+        branch.label,
+        branch.sourceFamily,
+        branch.evidenceTier,
+        branch.purpose,
+        branch.hubUrlPattern,
+        branch.configured,
+        branch.health
+      ]
+    );
+    const product = (await this.getProducts()).find((item) => item.id === productId);
+    return product?.branches.find((item) => item.id === branch.id) ?? null;
+  }
+
+  async upsertProductModule(
+    productId: ProductId,
+    module: Pick<MaropostProduct["modules"][number], "id" | "label" | "description">
+  ): Promise<MaropostProduct["modules"][number] | null> {
+    if (!this.pool) {
+      return null;
+    }
+
+    await this.initialize();
+    const existing = (await this.getProducts()).find((product) => product.id === productId)?.modules.find((item) => item.id === module.id);
+    await this.pool.query(
+      `insert into product_modules (
+        id, product_id, module_key, label, description, feature_count, task_count, evidence_count, open_signals
+      ) values ($1, $2, $3, $4, $5, 0, 0, 0, 0)
+      on conflict (product_id, module_key) do update set label = excluded.label,
+      description = excluded.description`,
+      [`${productId}-${module.id}`, productId, module.id, module.label, module.description]
+    );
+    if (existing) {
+      await this.refreshModuleCandidateCounts();
+    }
+    await this.ensureModuleGraphNode(productId, module.id);
+    const product = (await this.getProducts()).find((item) => item.id === productId);
+    return product?.modules.find((item) => item.id === module.id) ?? null;
   }
 
   async getUatEvidence(): Promise<UatEvidenceRecord[]> {
@@ -3070,7 +3211,25 @@ export class KnowledgeRepository {
   }
 
   private async ensureProductGraphNode(productId: ProductId) {
-    const product = products.find((item) => item.id === productId);
+    let product = products.find((item) => item.id === productId);
+    if (this.pool) {
+      const result = await this.pool.query<{
+        id: ProductId;
+        label: string;
+        galaxy_hub_url: string;
+        shell_type: MaropostProduct["shellType"];
+        visibility_status: MaropostProduct["visibilityStatus"];
+      }>("select id, label, galaxy_hub_url, shell_type, visibility_status from products where id = $1", [productId]);
+      if (result.rows[0]) {
+        product = {
+          id: result.rows[0].id,
+          label: result.rows[0].label,
+          galaxyHubUrl: result.rows[0].galaxy_hub_url,
+          shellType: result.rows[0].shell_type,
+          visibilityStatus: result.rows[0].visibility_status
+        } as MaropostProduct;
+      }
+    }
     await this.upsertKnowledgeNode(`product-${productId}`, "product", product?.label ?? productId, productId, {
       galaxyHubUrl: product?.galaxyHubUrl ?? null,
       shellType: product?.shellType ?? "unknown",
@@ -3878,6 +4037,25 @@ export class KnowledgeRepository {
           config.schedule,
           config.lastRunAt,
           config.lastStatus
+        ]
+      );
+    }
+
+    for (const config of managedConfigs) {
+      await this.pool.query(
+        `insert into managed_config_records (id, area, label, state, version, config, updated_at, updated_by)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)
+         on conflict (id) do update set area = excluded.area, label = excluded.label,
+         state = excluded.state, config = case when managed_config_records.config = '{}'::jsonb then excluded.config else managed_config_records.config end`,
+        [
+          config.id,
+          config.area,
+          config.label,
+          config.state,
+          config.version,
+          JSON.stringify(config.config ?? {}),
+          config.updatedAt,
+          config.updatedBy
         ]
       );
     }

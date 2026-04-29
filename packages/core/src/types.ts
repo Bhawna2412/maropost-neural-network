@@ -220,6 +220,7 @@ export interface ManagedConfigRecord {
   label: string;
   state: "draft" | "published" | "archived";
   version: number;
+  config?: Record<string, unknown>;
   updatedAt: string;
   updatedBy: string;
 }
