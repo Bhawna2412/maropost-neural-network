@@ -17,6 +17,8 @@ This implementation adds:
 - API-backed bootstrap endpoint for the web app.
 - Optional Postgres persistence with schema initialization from `db/schema.sql`.
 - Galaxy connector foundation for categories, knowledge bases, and articles.
+- Source-specific Galaxy connectors for Help, Community, Product Ideas, Resources, Training, and API documentation.
+- Managed ingestion orchestration for selected or enabled connectors, followed by mapping, chunking, semantics, embeddings, link graph, gap analysis, and truth governance.
 - Docker Compose Postgres for local development.
 
 ## Run Locally

@@ -139,6 +139,91 @@ const productSummary = async () => {
   };
 };
 
+const runConnectorDiscovery = async (connector: ConnectorConfigRecord, options: { includeArtifacts?: boolean } = {}) => {
+  const run = await repository.createIngestionRun(connector.id);
+  try {
+    const artifacts = await galaxyClient.discover(connector);
+    run.discoveredCount = artifacts.length;
+    run.storedCount = await repository.storeSourceArtifacts(artifacts);
+    run.status = artifacts.length > 0 ? "success" : "warning";
+    run.finishedAt = new Date().toISOString();
+    const finishedRun = await repository.finishIngestionRun(run);
+    return {
+      connectorId: connector.id,
+      sourceFamily: connector.sourceFamily,
+      status: finishedRun.status,
+      run: finishedRun,
+      ...(options.includeArtifacts ? { artifacts } : {})
+    };
+  } catch (error) {
+    run.status = "failed";
+    run.finishedAt = new Date().toISOString();
+    run.error = error instanceof Error ? error.message : "Unknown ingestion error";
+    const failedRun = await repository.finishIngestionRun(run);
+    return {
+      connectorId: connector.id,
+      sourceFamily: connector.sourceFamily,
+      status: "failed" as const,
+      run: failedRun,
+      error: failedRun.error
+    };
+  }
+};
+
+const runPostIngestionPipeline = async () => {
+  const classifyRun = classifyArtifacts(await repository.getSourceArtifacts({ limit: 1000 }));
+  const updated = await repository.updateArtifactMappings(classifyRun.results);
+  const chunkingRun = await repository.chunkMappedArtifacts();
+  const semanticRun = await repository.processChunkSemantics();
+  const featureTaskRun = await repository.processFeatureTaskCandidates();
+  const embeddingRun = await repository.processChunkEmbeddings();
+  const linkGraphRun = await repository.buildLinkGraphFromArtifacts();
+  const gapAnalysisRun = await repository.runGapAnalysis();
+  const truthGovernanceRun = await repository.processTruthGovernance();
+  return {
+    classify: { ...classifyRun, updated },
+    chunking: chunkingRun,
+    semantics: semanticRun,
+    featureTasks: featureTaskRun,
+    embeddings: embeddingRun,
+    linkGraph: linkGraphRun,
+    gapAnalysis: gapAnalysisRun,
+    truthGovernance: truthGovernanceRun
+  };
+};
+
+const connectorSelectionFromBody = (connectors: ConnectorConfigRecord[], body: Record<string, unknown>) => {
+  const connectorIds = Array.isArray(body.connectorIds) ? body.connectorIds.filter((item): item is string => typeof item === "string") : [];
+  const sourceFamilies = Array.isArray(body.sourceFamilies)
+    ? body.sourceFamilies.filter((item): item is ConnectorConfigRecord["sourceFamily"] => typeof item === "string")
+    : [];
+  const includePaused = body.includePaused === true;
+  const includeDraft = body.includeDraft === true;
+  const includeDisabled = body.includeDisabled === true;
+  const selected = connectors.filter((connector) => {
+    if (connectorIds.length > 0 && !connectorIds.includes(connector.id)) {
+      return false;
+    }
+    if (sourceFamilies.length > 0 && !sourceFamilies.includes(connector.sourceFamily)) {
+      return false;
+    }
+    if (connectorIds.length > 0) {
+      return true;
+    }
+    if (!includeDisabled && !connector.enabled) {
+      return false;
+    }
+    if (connector.state === "draft" && !includeDraft) {
+      return false;
+    }
+    if (connector.state === "paused" && !includePaused) {
+      return false;
+    }
+    return connector.state === "enabled" || includeDraft || includePaused;
+  });
+  return { selected, connectorIds, sourceFamilies };
+};
+
 const handleRequest = async (request: import("node:http").IncomingMessage, response: import("node:http").ServerResponse) => {
   if (!request.url || !request.method) {
     sendJson(response, 400, { error: "Bad request" });
@@ -802,21 +887,8 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       sendJson(response, 404, { error: "Connector not found" });
       return;
     }
-
-    const run = await repository.createIngestionRun(connector.id);
-    try {
-      const artifacts = await galaxyClient.discover(connector);
-      run.discoveredCount = artifacts.length;
-      run.storedCount = await repository.storeSourceArtifacts(artifacts);
-      run.status = artifacts.length > 0 ? "success" : "warning";
-      run.finishedAt = new Date().toISOString();
-      sendJson(response, 200, { run: await repository.finishIngestionRun(run), artifacts });
-    } catch (error) {
-      run.status = "failed";
-      run.finishedAt = new Date().toISOString();
-      run.error = error instanceof Error ? error.message : "Unknown ingestion error";
-      sendJson(response, 502, { run: await repository.finishIngestionRun(run), error: run.error });
-    }
+    const result = await runConnectorDiscovery(connector, { includeArtifacts: true });
+    sendJson(response, result.status === "failed" ? 502 : 200, result);
     return;
   }
 
@@ -828,38 +900,41 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       return;
     }
 
-    const run = await repository.createIngestionRun(connector.id);
-    try {
-      const artifacts = await galaxyClient.discover(connector);
-      run.discoveredCount = artifacts.length;
-      run.storedCount = await repository.storeSourceArtifacts(artifacts);
-      run.status = artifacts.length > 0 ? "success" : "warning";
-      run.finishedAt = new Date().toISOString();
-      const finishedRun = await repository.finishIngestionRun(run);
-      const classifyRun = classifyArtifacts(await repository.getSourceArtifacts({ limit: 1000 }));
-      const updated = await repository.updateArtifactMappings(classifyRun.results);
-      const chunkingRun = await repository.chunkMappedArtifacts();
-      const semanticRun = await repository.processChunkSemantics();
-      const featureTaskRun = await repository.processFeatureTaskCandidates();
-      const embeddingRun = await repository.processChunkEmbeddings();
-      const gapAnalysisRun = await repository.runGapAnalysis();
-      const truthGovernanceRun = await repository.processTruthGovernance();
-      sendJson(response, 200, {
-        run: finishedRun,
-        classify: { ...classifyRun, updated },
-        chunking: chunkingRun,
-        semantics: semanticRun,
-        featureTasks: featureTaskRun,
-        embeddings: embeddingRun,
-        gapAnalysis: gapAnalysisRun,
-        truthGovernance: truthGovernanceRun
-      });
-    } catch (error) {
-      run.status = "failed";
-      run.finishedAt = new Date().toISOString();
-      run.error = error instanceof Error ? error.message : "Unknown ingestion error";
-      sendJson(response, 502, { run: await repository.finishIngestionRun(run), error: run.error });
+    const discovery = await runConnectorDiscovery(connector);
+    if (discovery.status === "failed") {
+      sendJson(response, 502, { discovery });
+      return;
     }
+    sendJson(response, 200, {
+      discovery,
+      pipeline: await runPostIngestionPipeline()
+    });
+    return;
+  }
+
+  if ((path === "/api/ingestion/discover" || path === "/api/ingestion/pipeline") && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const connectors = await repository.getConnectorConfigs();
+    const { selected, connectorIds } = connectorSelectionFromBody(connectors, body);
+    if (selected.length === 0) {
+      sendJson(response, 400, {
+        error: connectorIds.length > 0 ? "No matching connectors found." : "No enabled connectors selected.",
+        selectedCount: 0
+      });
+      return;
+    }
+    const discovery = [];
+    for (const connector of selected) {
+      discovery.push(await runConnectorDiscovery(connector));
+    }
+    const failedCount = discovery.filter((item) => item.status === "failed").length;
+    const payload = {
+      selectedCount: selected.length,
+      failedCount,
+      discovery,
+      ...(path === "/api/ingestion/pipeline" && failedCount < selected.length ? { pipeline: await runPostIngestionPipeline() } : {})
+    };
+    sendJson(response, failedCount > 0 ? 207 : 200, payload);
     return;
   }
 
