@@ -367,6 +367,45 @@ export const connectorConfigs: ConnectorConfigRecord[] = [
     lastStatus: "never-run"
   },
   {
+    id: "connector-galaxy-product-ideas",
+    sourceFamily: "product-ideas",
+    label: "Galaxy Product Ideas",
+    baseUrl: "https://galaxy.maropost.com/api/v2",
+    authType: "bearer",
+    state: "draft",
+    enabled: false,
+    productIds: products.map((product) => product.id),
+    schedule: "manual",
+    lastRunAt: null,
+    lastStatus: "never-run"
+  },
+  {
+    id: "connector-galaxy-resources",
+    sourceFamily: "resources-blogs",
+    label: "Galaxy Resources & Blogs",
+    baseUrl: "https://galaxy.maropost.com/api/v2",
+    authType: "bearer",
+    state: "draft",
+    enabled: false,
+    productIds: products.map((product) => product.id),
+    schedule: "manual",
+    lastRunAt: null,
+    lastStatus: "never-run"
+  },
+  {
+    id: "connector-galaxy-training",
+    sourceFamily: "training-video",
+    label: "Galaxy Training & Videos",
+    baseUrl: "https://galaxy.maropost.com/api/v2",
+    authType: "bearer",
+    state: "draft",
+    enabled: false,
+    productIds: products.map((product) => product.id),
+    schedule: "manual",
+    lastRunAt: null,
+    lastStatus: "never-run"
+  },
+  {
     id: "connector-galaxy-api-docs",
     sourceFamily: "api-docs",
     label: "Vanilla API v2 Documentation",

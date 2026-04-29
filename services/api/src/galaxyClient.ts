@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { apiEndpointRegistry } from "../../../packages/core/src/index.ts";
-import type { BranchId, ConnectorConfigRecord, OntologySpine, SourceArtifactRecord } from "../../../packages/core/src/index.ts";
+import type { BranchId, ConnectorConfigRecord, OntologySpine, SourceArtifactRecord, SourceFamily } from "../../../packages/core/src/index.ts";
 
 interface GalaxyListResponse {
   data?: unknown[];
@@ -169,6 +169,71 @@ const breadcrumbsFromRecord = (record: Record<string, unknown>) =>
         .filter((item) => item.name || item.url)
     : [];
 
+const sourceFamilyBranchId = (sourceFamily: SourceFamily): BranchId | null => {
+  switch (sourceFamily) {
+    case "community":
+      return "community-discussions";
+    case "product-ideas":
+      return "product-ideas";
+    case "resources-blogs":
+      return "resources-blogs";
+    case "training-video":
+      return "training-videos";
+    case "api-docs":
+      return "api-documentation";
+    case "release-notes":
+      return "release-notes";
+    case "galaxy-help":
+    default:
+      return null;
+  }
+};
+
+const recordSearchText = (record: unknown) => {
+  const candidate = objectRecord(record);
+  if (!candidate) {
+    return "";
+  }
+  const breadcrumbText = breadcrumbsFromRecord(candidate).map((breadcrumb) => `${breadcrumb.name} ${breadcrumb.url}`).join(" ");
+  return [
+    candidate.name,
+    candidate.title,
+    candidate.url,
+    candidate.urlCode,
+    candidate.description,
+    candidate.recordType,
+    candidate.type,
+    candidate.categoryName,
+    candidate.categoryUrl,
+    breadcrumbText
+  ]
+    .filter((item) => typeof item === "string")
+    .join(" ")
+    .toLowerCase();
+};
+
+const matchesSourceFamily = (record: unknown, sourceFamily: SourceFamily) => {
+  if (sourceFamily === "galaxy-help") {
+    return true;
+  }
+  const text = recordSearchText(record);
+  switch (sourceFamily) {
+    case "community":
+      return /\b(discussion|discussions|question|forum|community)\b/.test(text) && !/\b(idea|ideas)\b/.test(text);
+    case "product-ideas":
+      return /\b(idea|ideas|feature request|enhancement|request)\b/.test(text);
+    case "resources-blogs":
+      return /\b(resource|resources|blog|blogs|guide|best practice|webinar)\b/.test(text);
+    case "training-video":
+      return /\b(training|video|videos|tutorial|tutorials|course|lesson)\b/.test(text);
+    default:
+      return true;
+  }
+};
+
+const artifactBranchForSource = (sourceFamily: SourceFamily, record: unknown, fallback: BranchId | null) =>
+  sourceFamilyBranchId(sourceFamily) ?? fallback ?? null;
+
 export class GalaxyClient {
   constructor(private readonly token = process.env.GALAXY_BEARER_TOKEN) {}
 
@@ -180,11 +245,14 @@ export class GalaxyClient {
       return this.discoverApiDocs(config);
     }
 
-    const targets = [
-      { path: "/categories", type: "category" as const },
-      { path: "/knowledge-bases", type: "knowledge-base" as const },
-      { path: "/articles", type: "article" as const }
-    ];
+    const targets =
+      config.sourceFamily === "galaxy-help"
+        ? [
+            { path: "/categories", type: "category" as const },
+            { path: "/knowledge-bases", type: "knowledge-base" as const },
+            { path: "/articles", type: "article" as const }
+          ]
+        : [{ path: "/categories", type: "category" as const }];
     const discoveredAt = new Date().toISOString();
     const artifacts: SourceArtifactRecord[] = [];
     const targetRecords = new Map<string, unknown[]>();
@@ -192,14 +260,14 @@ export class GalaxyClient {
     for (const target of targets) {
       const payload = await this.fetchJson<GalaxyListResponse | unknown[]>(config.baseUrl, target.path);
       const records = listFromResponse(payload);
-      const discoveredRecords = target.type === "category" ? flattenCategoryRecords(records) : records;
+      const discoveredRecords = target.type === "category" ? flattenCategoryRecords(records).filter((record) => matchesSourceFamily(record, config.sourceFamily)) : records;
       targetRecords.set(target.path, discoveredRecords);
     }
 
-    const knowledgeBaseNavigations = await this.fetchKnowledgeBaseNavigations(
-      config.baseUrl,
-      targetRecords.get("/knowledge-bases") ?? []
-    );
+    const knowledgeBaseNavigations =
+      config.sourceFamily === "galaxy-help"
+        ? await this.fetchKnowledgeBaseNavigations(config.baseUrl, targetRecords.get("/knowledge-bases") ?? [])
+        : new Map<string, KnowledgeBaseNavigation>();
     const categoryRecords = targetRecords.get("/categories") ?? [];
     const categoryBreadcrumbs = this.buildCategoryBreadcrumbs(categoryRecords);
     const discussionRecords = await this.fetchCategoryDiscussions(config.baseUrl, categoryRecords);
@@ -208,23 +276,32 @@ export class GalaxyClient {
     for (const target of [...targets, { path: "/discussions", type: "discussion" as const }]) {
       const records = targetRecords.get(target.path) ?? [];
       for (const [index, record] of records.entries()) {
-        const detailedRecord = target.type === "article" ? await this.fetchArticleDetail(config.baseUrl, record) : record;
+        const detailedRecord =
+          target.type === "article"
+            ? await this.fetchArticleDetail(config.baseUrl, record)
+            : target.type === "discussion"
+              ? await this.fetchDiscussionDetail(config.baseUrl, record)
+              : record;
         const enrichedRecord = this.enrichRecordWithBreadcrumbs(target.type, detailedRecord, {
           categoryBreadcrumbs,
           knowledgeBaseNavigations
         });
+        if (!matchesSourceFamily(enrichedRecord, config.sourceFamily)) {
+          continue;
+        }
         const title = titleFromRecord(enrichedRecord, `${config.label} ${target.type} ${index + 1}`);
         const sourceUrl = urlFromRecord(config.baseUrl, target.path, enrichedRecord, `${target.type}-${index + 1}`);
         const hash = contentHash({ title, sourceUrl, artifactType: target.type, raw: enrichedRecord });
         const id = artifactId(config.id, target.type, sourceUrl);
         const ontologyPath = ["Maropost", title];
+        const branchId = artifactBranchForSource(config.sourceFamily, enrichedRecord, null);
         artifacts.push({
           id,
           connectorId: config.id,
           sourceFamily: config.sourceFamily,
           productId: null,
           moduleId: null,
-          branchId: null,
+          branchId,
           mappingScope: "review",
           mappingStatus: "unmapped",
           mappingConfidence: null,
@@ -237,7 +314,7 @@ export class GalaxyClient {
           contentHash: hash,
           artifactVersion: 1,
           contentChangedAt: discoveredAt,
-          ontologySpine: initialSpine({ id, title, sourceUrl, productId: null, branchId: null, moduleId: null, ontologyPath }),
+          ontologySpine: initialSpine({ id, title, sourceUrl, productId: null, branchId, moduleId: null, ontologyPath }),
           discoveredAt,
           lastFetchedAt: discoveredAt
         });
@@ -321,6 +398,32 @@ export class GalaxyClient {
 
     try {
       return await this.fetchJson<unknown>(baseUrl, `/articles/${articleID}`);
+    } catch {
+      return record;
+    }
+  }
+
+  private async fetchDiscussionDetail(baseUrl: string, record: unknown) {
+    const candidate = objectRecord(record);
+    if (!candidate) {
+      return record;
+    }
+    const discussionID = candidate.discussionID ?? candidate.id;
+    if (typeof discussionID !== "number" && typeof discussionID !== "string") {
+      return record;
+    }
+
+    try {
+      const detail = await this.fetchJson<unknown>(baseUrl, `/discussions/${discussionID}`);
+      return {
+        ...candidate,
+        ...(objectRecord(detail) ?? {}),
+        discussionDetailEnrichment: {
+          strategy: "discussion-detail",
+          discussionID,
+          enrichedAt: new Date().toISOString()
+        }
+      };
     } catch {
       return record;
     }

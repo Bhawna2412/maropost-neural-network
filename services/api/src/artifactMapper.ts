@@ -355,6 +355,21 @@ const findProductFromText = (text: string) => {
 };
 
 const findBranch = (text: string, artifact: SourceArtifactRecord): BranchId | null => {
+  if (artifact.branchId) {
+    return artifact.branchId;
+  }
+  if (artifact.sourceFamily === "community") {
+    return "community-discussions";
+  }
+  if (artifact.sourceFamily === "product-ideas") {
+    return "product-ideas";
+  }
+  if (artifact.sourceFamily === "resources-blogs") {
+    return "resources-blogs";
+  }
+  if (artifact.sourceFamily === "training-video") {
+    return "training-videos";
+  }
   if (text.includes("release note") || text.includes("releases")) {
     return "release-notes";
   }
