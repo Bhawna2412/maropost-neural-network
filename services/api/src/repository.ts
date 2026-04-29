@@ -1155,6 +1155,12 @@ export class KnowledgeRepository {
   async getSourceArtifacts(filters: {
     artifactType?: string | null;
     mappingStatus?: SourceArtifactRecord["mappingStatus"] | null;
+    mappingScope?: SourceArtifactRecord["mappingScope"] | null;
+    connectorId?: string | null;
+    sourceFamily?: SourceFamily | null;
+    productId?: ProductId | null;
+    branchId?: BranchId | null;
+    moduleId?: string | null;
     limit?: number;
   } = {}): Promise<SourceArtifactRecord[]> {
     if (!this.pool) {
@@ -1173,6 +1179,36 @@ export class KnowledgeRepository {
     if (filters.mappingStatus) {
       values.push(filters.mappingStatus);
       conditions.push(`mapping_status = $${values.length}`);
+    }
+
+    if (filters.mappingScope) {
+      values.push(filters.mappingScope);
+      conditions.push(`mapping_scope = $${values.length}`);
+    }
+
+    if (filters.connectorId) {
+      values.push(filters.connectorId);
+      conditions.push(`connector_id = $${values.length}`);
+    }
+
+    if (filters.sourceFamily) {
+      values.push(filters.sourceFamily);
+      conditions.push(`source_family = $${values.length}`);
+    }
+
+    if (filters.productId) {
+      values.push(filters.productId);
+      conditions.push(`product_id = $${values.length}`);
+    }
+
+    if (filters.branchId) {
+      values.push(filters.branchId);
+      conditions.push(`branch_id = $${values.length}`);
+    }
+
+    if (filters.productId && filters.moduleId) {
+      values.push(`${filters.productId}-${filters.moduleId}`);
+      conditions.push(`module_id = $${values.length}`);
     }
 
     values.push(Math.min(Math.max(filters.limit ?? 50, 1), 1000));

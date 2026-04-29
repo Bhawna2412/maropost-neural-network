@@ -741,6 +741,12 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       await repository.getSourceArtifacts({
         artifactType: url.searchParams.get("artifactType"),
         mappingStatus: url.searchParams.get("mappingStatus") as SourceArtifactRecord["mappingStatus"] | null,
+        mappingScope: url.searchParams.get("mappingScope") as SourceArtifactRecord["mappingScope"] | null,
+        connectorId: url.searchParams.get("connectorId"),
+        sourceFamily: url.searchParams.get("sourceFamily") as SourceArtifactRecord["sourceFamily"] | null,
+        productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
+        branchId: url.searchParams.get("branchId") as BranchId | null,
+        moduleId: url.searchParams.get("moduleId"),
         limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
       })
     );

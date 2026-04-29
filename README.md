@@ -25,6 +25,7 @@ This implementation adds:
 - Ingestion pipeline planning API for dry-run connector selection and downstream processing preview.
 - Product-scoped connector selection for targeted ingestion planning and execution.
 - Scope-aware ingestion execution responses that preserve requested connector, source-family, and product boundaries.
+- Filterable source artifact API by connector, source family, product, branch, module, mapping scope, and mapping status.
 - Docker Compose Postgres for local development.
 
 ## Run Locally
