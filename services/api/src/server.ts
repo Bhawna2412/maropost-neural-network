@@ -13,10 +13,50 @@ const sendJson = (response: import("node:http").ServerResponse, status: number, 
   response.writeHead(status, {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "content-type, authorization",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
     "Content-Type": "application/json; charset=utf-8"
   });
   response.end(JSON.stringify(payload, null, 2));
+};
+
+const readJsonBody = async (request: import("node:http").IncomingMessage): Promise<Record<string, unknown>> =>
+  new Promise((resolve, reject) => {
+    let body = "";
+    request.setEncoding("utf8");
+    request.on("data", (chunk) => {
+      body += chunk;
+      if (body.length > 1_000_000) {
+        reject(new Error("Request body is too large"));
+        request.destroy();
+      }
+    });
+    request.on("end", () => {
+      if (!body.trim()) {
+        resolve({});
+        return;
+      }
+      try {
+        const parsed = JSON.parse(body) as unknown;
+        resolve(parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {});
+      } catch {
+        reject(new Error("Invalid JSON body"));
+      }
+    });
+    request.on("error", reject);
+  });
+
+const candidateStatuses = new Set(["candidate", "verified", "rejected"]);
+
+const reviewPayloadFromBody = (body: Record<string, unknown>) => {
+  const status = typeof body.status === "string" ? body.status : "";
+  if (!candidateStatuses.has(status)) {
+    return null;
+  }
+  return {
+    status: status as "candidate" | "verified" | "rejected",
+    reviewedBy: typeof body.reviewedBy === "string" && body.reviewedBy.trim() ? body.reviewedBy.trim() : "admin",
+    reviewNote: typeof body.reviewNote === "string" && body.reviewNote.trim() ? body.reviewNote.trim() : null
+  };
 };
 
 const productSummary = async () => {
@@ -228,6 +268,7 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       await repository.getFeatureCandidates({
         productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
         moduleId: url.searchParams.get("moduleId"),
+        status: url.searchParams.get("status") as "candidate" | "verified" | "rejected" | null,
         limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
       })
     );
@@ -241,9 +282,34 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       await repository.getTaskCandidates({
         productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
         moduleId: url.searchParams.get("moduleId"),
+        status: url.searchParams.get("status") as "candidate" | "verified" | "rejected" | null,
         limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
       })
     );
+    return;
+  }
+
+  const featureReviewMatch = path.match(/^\/api\/features\/([^/]+)\/review$/);
+  if (featureReviewMatch && request.method === "PATCH") {
+    const review = reviewPayloadFromBody(await readJsonBody(request));
+    if (!review) {
+      sendJson(response, 400, { error: "Expected status to be one of candidate, verified, rejected" });
+      return;
+    }
+    const result = await repository.reviewFeatureCandidate(decodeURIComponent(featureReviewMatch[1]), review);
+    sendJson(response, result ? 200 : 404, result ?? { error: "Feature candidate not found" });
+    return;
+  }
+
+  const taskReviewMatch = path.match(/^\/api\/tasks\/([^/]+)\/review$/);
+  if (taskReviewMatch && request.method === "PATCH") {
+    const review = reviewPayloadFromBody(await readJsonBody(request));
+    if (!review) {
+      sendJson(response, 400, { error: "Expected status to be one of candidate, verified, rejected" });
+      return;
+    }
+    const result = await repository.reviewTaskCandidate(decodeURIComponent(taskReviewMatch[1]), review);
+    sendJson(response, result ? 200 : 404, result ?? { error: "Task candidate not found" });
     return;
   }
 

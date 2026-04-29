@@ -393,6 +393,15 @@ export interface ProductTaskCandidateRecord {
   updatedAt: string;
 }
 
+export interface ProductCandidateReviewRecord {
+  id: string;
+  status: "candidate" | "verified" | "rejected";
+  reviewedBy: string;
+  reviewNote: string | null;
+  reviewedAt: string;
+  record: ProductFeatureCandidateRecord | ProductTaskCandidateRecord;
+}
+
 export interface FeatureTaskCandidateRun {
   semanticRecordsProcessed: number;
   featureCandidatesUpserted: number;

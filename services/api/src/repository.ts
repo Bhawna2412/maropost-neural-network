@@ -30,6 +30,7 @@ import type {
   LinkGraphBuildRun,
   LinkRelationship,
   OntologySpine,
+  ProductCandidateReviewRecord,
   ProductAnswerRecord,
   ProductFeatureCandidateRecord,
   ProductTaskCandidateRecord,
@@ -1656,8 +1657,8 @@ export class KnowledgeRepository {
     }
 
     await this.initialize();
-    await this.pool.query("delete from product_tasks where metadata->>'generatedBy' = $1", [FEATURE_TASK_ANALYZER_VERSION]);
-    await this.pool.query("delete from product_features where metadata->>'generatedBy' = $1", [FEATURE_TASK_ANALYZER_VERSION]);
+    await this.pool.query("delete from product_tasks where metadata->>'generatedBy' = $1 and status = 'candidate'", [FEATURE_TASK_ANALYZER_VERSION]);
+    await this.pool.query("delete from product_features where metadata->>'generatedBy' = $1 and status = 'candidate'", [FEATURE_TASK_ANALYZER_VERSION]);
 
     const result = await this.pool.query<{
       id: string;
@@ -1786,7 +1787,7 @@ export class KnowledgeRepository {
     };
   }
 
-  async getFeatureCandidates(filters: { productId?: ProductId | null; moduleId?: string | null; limit?: number } = {}): Promise<ProductFeatureCandidateRecord[]> {
+  async getFeatureCandidates(filters: { productId?: ProductId | null; moduleId?: string | null; status?: ProductFeatureCandidateRecord["status"] | null; limit?: number } = {}): Promise<ProductFeatureCandidateRecord[]> {
     if (!this.pool) {
       return [];
     }
@@ -1801,6 +1802,10 @@ export class KnowledgeRepository {
     if (filters.productId && filters.moduleId) {
       values.push(`${filters.productId}-${filters.moduleId}`);
       conditions.push(`module_id = $${values.length}`);
+    }
+    if (filters.status) {
+      values.push(filters.status);
+      conditions.push(`status = $${values.length}`);
     }
     values.push(Math.min(Math.max(filters.limit ?? 50, 1), 200));
     const result = await this.pool.query<{
@@ -1840,7 +1845,7 @@ export class KnowledgeRepository {
     }));
   }
 
-  async getTaskCandidates(filters: { productId?: ProductId | null; moduleId?: string | null; limit?: number } = {}): Promise<ProductTaskCandidateRecord[]> {
+  async getTaskCandidates(filters: { productId?: ProductId | null; moduleId?: string | null; status?: ProductTaskCandidateRecord["status"] | null; limit?: number } = {}): Promise<ProductTaskCandidateRecord[]> {
     if (!this.pool) {
       return [];
     }
@@ -1855,6 +1860,10 @@ export class KnowledgeRepository {
     if (filters.productId && filters.moduleId) {
       values.push(`${filters.productId}-${filters.moduleId}`);
       conditions.push(`module_id = $${values.length}`);
+    }
+    if (filters.status) {
+      values.push(filters.status);
+      conditions.push(`status = $${values.length}`);
     }
     values.push(Math.min(Math.max(filters.limit ?? 50, 1), 200));
     const result = await this.pool.query<{
@@ -1911,6 +1920,349 @@ export class KnowledgeRepository {
       featureCandidates: Number(features.rows[0]?.count ?? 0),
       taskCandidates: Number(tasks.rows[0]?.count ?? 0)
     };
+  }
+
+  async reviewFeatureCandidate(
+    id: string,
+    review: { status: ProductFeatureCandidateRecord["status"]; reviewedBy?: string; reviewNote?: string | null }
+  ): Promise<ProductCandidateReviewRecord | null> {
+    if (!this.pool) {
+      return null;
+    }
+
+    await this.initialize();
+    const existing = await this.pool.query<{ metadata: Record<string, unknown> }>("select metadata from product_features where id = $1", [id]);
+    if (!existing.rows[0]) {
+      return null;
+    }
+
+    const reviewedAt = new Date().toISOString();
+    const metadata = {
+      ...existing.rows[0].metadata,
+      review: {
+        status: review.status,
+        reviewedBy: review.reviewedBy ?? "admin",
+        reviewNote: review.reviewNote ?? null,
+        reviewedAt
+      }
+    };
+    await this.pool.query(
+      `update product_features
+       set status = $2,
+        confidence = case when $2 = 'verified' then greatest(confidence, 0.9) else confidence end,
+        metadata = $3,
+        updated_at = now()
+       where id = $1`,
+      [id, review.status, JSON.stringify(metadata)]
+    );
+
+    const record = await this.getFeatureById(id);
+    if (!record) {
+      return null;
+    }
+    if (review.status === "verified") {
+      await this.materializeVerifiedFeature(record);
+    }
+    await this.refreshModuleCandidateCounts();
+    return {
+      id,
+      status: review.status,
+      reviewedBy: review.reviewedBy ?? "admin",
+      reviewNote: review.reviewNote ?? null,
+      reviewedAt,
+      record
+    };
+  }
+
+  async reviewTaskCandidate(
+    id: string,
+    review: { status: ProductTaskCandidateRecord["status"]; reviewedBy?: string; reviewNote?: string | null }
+  ): Promise<ProductCandidateReviewRecord | null> {
+    if (!this.pool) {
+      return null;
+    }
+
+    await this.initialize();
+    const existing = await this.pool.query<{ metadata: Record<string, unknown> }>("select metadata from product_tasks where id = $1", [id]);
+    if (!existing.rows[0]) {
+      return null;
+    }
+
+    const reviewedAt = new Date().toISOString();
+    const metadata = {
+      ...existing.rows[0].metadata,
+      review: {
+        status: review.status,
+        reviewedBy: review.reviewedBy ?? "admin",
+        reviewNote: review.reviewNote ?? null,
+        reviewedAt
+      }
+    };
+    await this.pool.query(
+      `update product_tasks
+       set status = $2,
+        confidence = case when $2 = 'verified' then greatest(confidence, 0.9) else confidence end,
+        metadata = $3,
+        updated_at = now()
+       where id = $1`,
+      [id, review.status, JSON.stringify(metadata)]
+    );
+
+    const record = await this.getTaskById(id);
+    if (!record) {
+      return null;
+    }
+    if (review.status === "verified") {
+      await this.materializeVerifiedTask(record);
+    }
+    await this.refreshModuleCandidateCounts();
+    return {
+      id,
+      status: review.status,
+      reviewedBy: review.reviewedBy ?? "admin",
+      reviewNote: review.reviewNote ?? null,
+      reviewedAt,
+      record
+    };
+  }
+
+  async getFeatureById(id: string): Promise<ProductFeatureCandidateRecord | null> {
+    if (!this.pool) {
+      return null;
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<{
+      id: string;
+      product_id: ProductId;
+      module_id: string | null;
+      label: string;
+      status: ProductFeatureCandidateRecord["status"];
+      confidence: string;
+      source_count: number;
+      evidence: ProductFeatureCandidateRecord["evidence"];
+      ontology_spine: unknown;
+      metadata: Record<string, unknown>;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `select id, product_id, module_id, label, status, confidence, source_count, evidence, ontology_spine, metadata, created_at, updated_at
+       from product_features
+       where id = $1`,
+      [id]
+    );
+    const row = result.rows[0];
+    if (!row) {
+      return null;
+    }
+    return {
+      id: row.id,
+      productId: row.product_id,
+      moduleId: row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null,
+      label: row.label,
+      status: row.status,
+      confidence: Number(row.confidence),
+      sourceCount: row.source_count,
+      evidence: row.evidence,
+      ontologySpine: spineFromValue(row.ontology_spine) ?? { root: "Maropost", product: null, branch: null, module: null, feature: null, task: null, folder: { path: [] }, article: null, section: null, chunk: null, evidence: null, path: ["Maropost"] },
+      metadata: row.metadata,
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString()
+    };
+  }
+
+  async getTaskById(id: string): Promise<ProductTaskCandidateRecord | null> {
+    if (!this.pool) {
+      return null;
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<{
+      id: string;
+      feature_id: string | null;
+      product_id: ProductId;
+      module_id: string | null;
+      label: string;
+      role: UserRole | null;
+      status: ProductTaskCandidateRecord["status"];
+      confidence: string;
+      source_count: number;
+      evidence: ProductTaskCandidateRecord["evidence"];
+      ontology_spine: unknown;
+      metadata: Record<string, unknown>;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `select id, feature_id, product_id, module_id, label, role, status, confidence, source_count,
+        evidence, ontology_spine, metadata, created_at, updated_at
+       from product_tasks
+       where id = $1`,
+      [id]
+    );
+    const row = result.rows[0];
+    if (!row) {
+      return null;
+    }
+    return {
+      id: row.id,
+      featureId: row.feature_id,
+      productId: row.product_id,
+      moduleId: row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null,
+      label: row.label,
+      role: row.role,
+      status: row.status,
+      confidence: Number(row.confidence),
+      sourceCount: row.source_count,
+      evidence: row.evidence,
+      ontologySpine: spineFromValue(row.ontology_spine) ?? { root: "Maropost", product: null, branch: null, module: null, feature: null, task: null, folder: { path: [] }, article: null, section: null, chunk: null, evidence: null, path: ["Maropost"] },
+      metadata: row.metadata,
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString()
+    };
+  }
+
+  private async refreshModuleCandidateCounts() {
+    if (!this.pool) {
+      return;
+    }
+
+    await this.pool.query("update product_modules set feature_count = 0, task_count = 0");
+    await this.pool.query(
+      `update product_modules m set feature_count = counts.count
+       from (select module_id, count(*)::int as count from product_features where status <> 'rejected' and module_id is not null group by module_id) counts
+       where m.id = counts.module_id`
+    );
+    await this.pool.query(
+      `update product_modules m set task_count = counts.count
+       from (select module_id, count(*)::int as count from product_tasks where status <> 'rejected' and module_id is not null group by module_id) counts
+       where m.id = counts.module_id`
+    );
+  }
+
+  private async materializeVerifiedFeature(feature: ProductFeatureCandidateRecord) {
+    if (!this.pool) {
+      return;
+    }
+
+    const featureNodeId = `feature-${feature.id}`;
+    await this.upsertKnowledgeNode(featureNodeId, "feature", feature.label, feature.productId, {
+      featureId: feature.id,
+      status: feature.status,
+      moduleId: feature.moduleId,
+      sourceCount: feature.sourceCount
+    });
+    await this.ensureProductGraphNode(feature.productId);
+    if (feature.moduleId) {
+      await this.ensureModuleGraphNode(feature.productId, feature.moduleId);
+    }
+    const parentNodeId = feature.moduleId ? `product-${feature.productId}-module-${feature.moduleId}` : `product-${feature.productId}`;
+    await this.upsertRelationship(parentNodeId, featureNodeId, "contains", "admin", 0.95);
+    for (const evidence of feature.evidence.slice(0, 20)) {
+      const evidenceNodeId = `evidence-${evidence.chunkId}`;
+      await this.upsertKnowledgeNode(evidenceNodeId, "evidence", evidence.title, feature.productId, evidence);
+      await this.upsertRelationship(evidenceNodeId, featureNodeId, "source_supports_claim", "admin", 0.9);
+    }
+  }
+
+  private async materializeVerifiedTask(task: ProductTaskCandidateRecord) {
+    if (!this.pool) {
+      return;
+    }
+
+    const taskNodeId = `task-${task.id}`;
+    await this.upsertKnowledgeNode(taskNodeId, "task", task.label, task.productId, {
+      taskId: task.id,
+      featureId: task.featureId,
+      status: task.status,
+      moduleId: task.moduleId,
+      role: task.role,
+      sourceCount: task.sourceCount
+    });
+    await this.ensureProductGraphNode(task.productId);
+    if (task.moduleId) {
+      await this.ensureModuleGraphNode(task.productId, task.moduleId);
+    }
+    if (task.featureId) {
+      const feature = await this.getFeatureById(task.featureId);
+      if (feature) {
+        await this.materializeVerifiedFeature(feature);
+      }
+    }
+    const parentNodeId = task.featureId ? `feature-${task.featureId}` : task.moduleId ? `product-${task.productId}-module-${task.moduleId}` : `product-${task.productId}`;
+    await this.upsertRelationship(parentNodeId, taskNodeId, "contains", "admin", 0.95);
+    for (const evidence of task.evidence.slice(0, 20)) {
+      const evidenceNodeId = `evidence-${evidence.chunkId}`;
+      await this.upsertKnowledgeNode(evidenceNodeId, "evidence", evidence.title, task.productId, evidence);
+      await this.upsertRelationship(evidenceNodeId, taskNodeId, "source_supports_claim", "admin", 0.9);
+    }
+  }
+
+  private async upsertKnowledgeNode(
+    id: string,
+    nodeType: LinkRelationship["fromNode"]["type"],
+    label: string,
+    productId: ProductId | null,
+    metadata: Record<string, unknown>
+  ) {
+    if (!this.pool) {
+      return;
+    }
+
+    await this.pool.query(
+      `insert into knowledge_nodes (id, node_type, label, product_id, metadata)
+       values ($1, $2, $3, $4, $5)
+       on conflict (id) do update set node_type = excluded.node_type, label = excluded.label,
+       product_id = excluded.product_id, metadata = excluded.metadata`,
+      [id, nodeType, label, productId, JSON.stringify(metadata)]
+    );
+  }
+
+  private async ensureProductGraphNode(productId: ProductId) {
+    const product = products.find((item) => item.id === productId);
+    await this.upsertKnowledgeNode(`product-${productId}`, "product", product?.label ?? productId, productId, {
+      galaxyHubUrl: product?.galaxyHubUrl ?? null,
+      shellType: product?.shellType ?? "unknown",
+      visibilityStatus: product?.visibilityStatus ?? "unknown"
+    });
+  }
+
+  private async ensureModuleGraphNode(productId: ProductId, moduleId: string) {
+    if (!this.pool) {
+      return;
+    }
+
+    const fullModuleId = `${productId}-${moduleId}`;
+    const result = await this.pool.query<{ label: string; description: string }>(
+      "select label, description from product_modules where id = $1",
+      [fullModuleId]
+    );
+    await this.upsertKnowledgeNode(`product-${productId}-module-${moduleId}`, "module", result.rows[0]?.label ?? moduleId, productId, {
+      moduleId,
+      description: result.rows[0]?.description ?? ""
+    });
+    await this.upsertRelationship(`product-${productId}`, `product-${productId}-module-${moduleId}`, "contains", "admin", 1);
+  }
+
+  private async upsertRelationship(
+    fromNodeId: string,
+    toNodeId: string,
+    relationshipType: RelationshipType,
+    source: LinkRelationship["source"],
+    confidence: number
+  ) {
+    if (!this.pool) {
+      return;
+    }
+
+    const id = stableId("rel", `${fromNodeId}:${relationshipType}:${toNodeId}`);
+    await this.pool.query(
+      `insert into relationship_records (
+         id, from_node_id, to_node_id, relationship_type, source, confidence, last_verified_at
+       ) values ($1, $2, $3, $4, $5, $6, now())
+       on conflict (id) do update set source = excluded.source, confidence = excluded.confidence,
+       last_verified_at = excluded.last_verified_at`,
+      [id, fromNodeId, toNodeId, relationshipType, source, confidence]
+    );
   }
 
   async searchChunks(
