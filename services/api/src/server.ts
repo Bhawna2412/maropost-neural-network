@@ -4,6 +4,7 @@ import { classifyArtifacts } from "./artifactMapper.ts";
 import { GalaxyClient } from "./galaxyClient.ts";
 import { KnowledgeRepository } from "./repository.ts";
 import type {
+  ArtifactMappingResult,
   BranchId,
   ConnectorConfigRecord,
   ManagedConfigRecord,
@@ -80,6 +81,37 @@ const optionalTextBodyValue = (body: Record<string, unknown>, key: string) => {
 };
 const generatedId = (prefix: string, label: string) =>
   `${prefix}-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 42) || Date.now().toString(36)}`;
+
+const mappingResultFromBody = (
+  artifactId: string,
+  body: Record<string, unknown>,
+  fallbackTitle = artifactId
+): ArtifactMappingResult | null => {
+  const mappingStatus = textBodyValue(body, "mappingStatus") as SourceArtifactRecord["mappingStatus"];
+  if (!["unmapped", "mapped", "needs-review", "ignored"].includes(mappingStatus)) {
+    return null;
+  }
+  const productId = optionalTextBodyValue(body, "productId") as ProductId | null;
+  const moduleId = optionalTextBodyValue(body, "moduleId");
+  const branchId = optionalTextBodyValue(body, "branchId") as BranchId | null;
+  const mappingScope =
+    (optionalTextBodyValue(body, "mappingScope") as SourceArtifactRecord["mappingScope"] | null) ??
+    (mappingStatus === "ignored" ? "ignored" : productId ? "product" : "review");
+  const ontologyPath = Array.isArray(body.ontologyPath)
+    ? body.ontologyPath.filter((item) => typeof item === "string") as string[]
+    : ["Maropost", productId ?? "Review Queue", branchId ?? "Unassigned", fallbackTitle];
+  return {
+    artifactId,
+    productId,
+    moduleId,
+    branchId,
+    mappingScope,
+    mappingStatus,
+    mappingConfidence: typeof body.mappingConfidence === "number" ? body.mappingConfidence : Number.parseFloat(textBodyValue(body, "mappingConfidence") || "0.9"),
+    ontologyPath,
+    rationale: textBodyValue(body, "rationale") || "Admin mapping update"
+  };
+};
 
 const productSummary = async () => {
   const state = await repository.getState();
@@ -696,9 +728,45 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  if (path === "/api/source-artifacts/mappings/bulk" && request.method === "PATCH") {
+    const body = await readJsonBody(request);
+    const items = Array.isArray(body.items) ? body.items : [];
+    const mappings = items
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && !Array.isArray(item))
+      .map((item) => {
+        const artifactId = textBodyValue(item, "artifactId");
+        return artifactId ? mappingResultFromBody(artifactId, item) : null;
+      })
+      .filter((item): item is ArtifactMappingResult => Boolean(item));
+    if (mappings.length === 0) {
+      sendJson(response, 400, { error: "Expected items with artifactId and valid mappingStatus" });
+      return;
+    }
+    sendJson(response, 200, await repository.updateSourceArtifactMappings(mappings));
+    return;
+  }
+
   const sourceArtifactVersionsMatch = path.match(/^\/api\/source-artifacts\/([^/]+)\/versions$/);
   if (sourceArtifactVersionsMatch && request.method === "GET") {
     sendJson(response, 200, await repository.getSourceArtifactVersions(decodeURIComponent(sourceArtifactVersionsMatch[1])));
+    return;
+  }
+
+  const sourceArtifactMappingMatch = path.match(/^\/api\/source-artifacts\/([^/]+)\/mapping$/);
+  if (sourceArtifactMappingMatch && request.method === "PATCH") {
+    const artifactId = decodeURIComponent(sourceArtifactMappingMatch[1]);
+    const existing = await repository.getSourceArtifact(artifactId);
+    if (!existing) {
+      sendJson(response, 404, { error: "Source artifact not found" });
+      return;
+    }
+    const mapping = mappingResultFromBody(artifactId, await readJsonBody(request), existing.title);
+    if (!mapping) {
+      sendJson(response, 400, { error: "Expected valid mappingStatus" });
+      return;
+    }
+    const artifact = await repository.updateSourceArtifactMapping(mapping);
+    sendJson(response, artifact ? 200 : 404, artifact ?? { error: "Source artifact not found" });
     return;
   }
 

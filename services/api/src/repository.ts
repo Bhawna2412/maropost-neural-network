@@ -3657,6 +3657,41 @@ export class KnowledgeRepository {
     return results.length;
   }
 
+  async updateSourceArtifactMapping(result: ArtifactMappingResult) {
+    if (!this.pool) {
+      return null;
+    }
+
+    await this.initialize();
+    const existing = await this.getSourceArtifact(result.artifactId);
+    if (!existing) {
+      return null;
+    }
+
+    await this.updateArtifactMappings([result]);
+    await this.pool.query("delete from artifact_chunks where artifact_id = $1", [result.artifactId]);
+    return this.getSourceArtifact(result.artifactId);
+  }
+
+  async updateSourceArtifactMappings(results: ArtifactMappingResult[]) {
+    if (!this.pool || results.length === 0) {
+      return { updated: 0, missing: [] as string[] };
+    }
+
+    await this.initialize();
+    const missing: string[] = [];
+    let updated = 0;
+    for (const result of results) {
+      const artifact = await this.updateSourceArtifactMapping(result);
+      if (!artifact) {
+        missing.push(result.artifactId);
+        continue;
+      }
+      updated += 1;
+    }
+    return { updated, missing };
+  }
+
   async buildLinkGraphFromArtifacts(): Promise<LinkGraphBuildRun> {
     if (!this.pool) {
       return { artifactsProcessed: 0, nodesUpserted: 0, relationshipsUpserted: 0 };
