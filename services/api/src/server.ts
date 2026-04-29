@@ -172,7 +172,7 @@ const runConnectorDiscovery = async (connector: ConnectorConfigRecord, options: 
   }
 };
 
-const runPostIngestionPipeline = async () => {
+const runPostIngestionPipeline = async (scope: { connectorIds: string[]; sourceFamilies: ConnectorConfigRecord["sourceFamily"][]; productIds: ProductId[] }) => {
   const classifyRun = classifyArtifacts(await repository.getSourceArtifacts({ limit: 1000 }));
   const updated = await repository.updateArtifactMappings(classifyRun.results);
   const chunkingRun = await repository.chunkMappedArtifacts();
@@ -183,6 +183,7 @@ const runPostIngestionPipeline = async () => {
   const gapAnalysisRun = await repository.runGapAnalysis();
   const truthGovernanceRun = await repository.processTruthGovernance();
   return {
+    scope,
     classify: { ...classifyRun, updated },
     chunking: chunkingRun,
     semantics: semanticRun,
@@ -234,6 +235,17 @@ const connectorSelectionFromBody = (connectors: ConnectorConfigRecord[], body: R
   return { selected, connectorIds, sourceFamilies, productIds };
 };
 
+const scopeConnectorFromBody = (connector: ConnectorConfigRecord, body: Record<string, unknown>): ConnectorConfigRecord => {
+  const productIds = Array.isArray(body.productIds) ? body.productIds.filter((item): item is ProductId => typeof item === "string") : [];
+  if (productIds.length === 0) {
+    return connector;
+  }
+  return {
+    ...connector,
+    productIds: connector.productIds.filter((productId) => productIds.includes(productId))
+  };
+};
+
 const pipelineStages: IngestionPipelinePlanRecord["downstreamStages"] = [
   { id: "classify", label: "Classification", purpose: "Apply ontology mapping rules to raw source artifacts." },
   { id: "chunk", label: "Chunking", purpose: "Create evidence-backed chunks from mapped artifacts." },
@@ -282,6 +294,11 @@ const buildIngestionPipelinePlan = (connectors: ConnectorConfigRecord[], body: R
   ];
   return {
     generatedAt: new Date().toISOString(),
+    requestedScope: {
+      connectorIds,
+      sourceFamilies,
+      productIds
+    },
     selectedCount: selected.length,
     selectedConnectors: selected.map((connector) => ({
       connectorId: connector.id,
@@ -993,7 +1010,13 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       sendJson(response, 404, { error: "Connector not found" });
       return;
     }
-    const result = await runConnectorDiscovery(connector, { includeArtifacts: true });
+    const body = await readJsonBody(request);
+    const scopedConnector = scopeConnectorFromBody(connector, body);
+    if (scopedConnector.productIds.length === 0 && Array.isArray(body.productIds) && body.productIds.length > 0) {
+      sendJson(response, 400, { error: "Connector has no overlap with requested productIds." });
+      return;
+    }
+    const result = await runConnectorDiscovery(scopedConnector, { includeArtifacts: true });
     sendJson(response, result.status === "failed" ? 502 : 200, result);
     return;
   }
@@ -1006,14 +1029,25 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       return;
     }
 
-    const discovery = await runConnectorDiscovery(connector);
+    const body = await readJsonBody(request);
+    const scopedConnector = scopeConnectorFromBody(connector, body);
+    if (scopedConnector.productIds.length === 0 && Array.isArray(body.productIds) && body.productIds.length > 0) {
+      sendJson(response, 400, { error: "Connector has no overlap with requested productIds." });
+      return;
+    }
+    const scope = {
+      connectorIds: [scopedConnector.id],
+      sourceFamilies: [scopedConnector.sourceFamily],
+      productIds: scopedConnector.productIds
+    };
+    const discovery = await runConnectorDiscovery(scopedConnector);
     if (discovery.status === "failed") {
       sendJson(response, 502, { discovery });
       return;
     }
     sendJson(response, 200, {
       discovery,
-      pipeline: await runPostIngestionPipeline()
+      pipeline: await runPostIngestionPipeline(scope)
     });
     return;
   }
@@ -1026,7 +1060,7 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
   if ((path === "/api/ingestion/discover" || path === "/api/ingestion/pipeline") && request.method === "POST") {
     const body = await readJsonBody(request);
     const connectors = await repository.getConnectorConfigs();
-    const { selected, connectorIds } = connectorSelectionFromBody(connectors, body);
+    const { selected, connectorIds, sourceFamilies, productIds } = connectorSelectionFromBody(connectors, body);
     if (selected.length === 0) {
       sendJson(response, 400, {
         error: connectorIds.length > 0 ? "No matching connectors found." : "No enabled connectors selected.",
@@ -1042,8 +1076,15 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     const payload = {
       selectedCount: selected.length,
       failedCount,
+      requestedScope: {
+        connectorIds,
+        sourceFamilies,
+        productIds
+      },
       discovery,
-      ...(path === "/api/ingestion/pipeline" && failedCount < selected.length ? { pipeline: await runPostIngestionPipeline() } : {})
+      ...(path === "/api/ingestion/pipeline" && failedCount < selected.length
+        ? { pipeline: await runPostIngestionPipeline({ connectorIds, sourceFamilies, productIds }) }
+        : {})
     };
     sendJson(response, failedCount > 0 ? 207 : 200, payload);
     return;

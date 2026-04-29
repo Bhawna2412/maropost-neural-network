@@ -24,6 +24,7 @@ This implementation adds:
 - Product-scoped API documentation evidence so global API contracts can satisfy product API branch coverage with lineage preserved.
 - Ingestion pipeline planning API for dry-run connector selection and downstream processing preview.
 - Product-scoped connector selection for targeted ingestion planning and execution.
+- Scope-aware ingestion execution responses that preserve requested connector, source-family, and product boundaries.
 - Docker Compose Postgres for local development.
 
 ## Run Locally

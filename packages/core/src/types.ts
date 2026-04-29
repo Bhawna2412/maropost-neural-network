@@ -728,6 +728,11 @@ export interface OperationsSnapshotRecord {
 
 export interface IngestionPipelinePlanRecord {
   generatedAt: string;
+  requestedScope: {
+    connectorIds: string[];
+    sourceFamilies: SourceFamily[];
+    productIds: ProductId[];
+  };
   selectedCount: number;
   selectedConnectors: Array<{
     connectorId: string;
