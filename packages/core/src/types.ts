@@ -649,6 +649,63 @@ export interface SourceHealthRecord {
   warnings: string[];
 }
 
+export interface OperationsSnapshotRecord {
+  generatedAt: string;
+  storageMode: "seed" | "postgres";
+  totals: {
+    products: number;
+    activeProducts: number;
+    connectors: number;
+    enabledConnectors: number;
+    artifacts: number;
+    mappedArtifacts: number;
+    needsReviewArtifacts: number;
+    ignoredArtifacts: number;
+    chunks: number;
+    semantics: number;
+    embeddings: number;
+    relationships: number;
+    qualitySignals: number;
+    truthAssertions: number;
+    truthConflicts: number;
+  };
+  connectorReadiness: {
+    healthy: number;
+    warning: number;
+    failed: number;
+    notRun: number;
+    blockedConnectorIds: string[];
+  };
+  coverageReadiness: {
+    notPulled: number;
+    pulled: number;
+    chunked: number;
+    activeMissingRequired: Array<{
+      productId: ProductId;
+      productLabel: string;
+      branchId: BranchId;
+      branchLabel: string;
+      sourceFamily: SourceFamily;
+    }>;
+  };
+  pipelineReadiness: {
+    mapping: "ready" | "needs-review" | "empty";
+    chunking: "ready" | "empty";
+    semantics: "ready" | "partial" | "empty";
+    embeddings: "ready" | "partial" | "empty";
+    relationships: "ready" | "empty";
+    gapAnalysis: "clear" | "has-gaps";
+    truthGovernance: "ready" | "needs-review" | "empty";
+  };
+  reviewBacklog: {
+    artifacts: number;
+    highSeveritySignals: number;
+    openTruthConflicts: number;
+    topReasons: Array<{ reason: string; count: number }>;
+  };
+  nextRecommendedActions: string[];
+}
+
 export interface ArtifactMappingResult {
   artifactId: string;
   productId: ProductId | null;

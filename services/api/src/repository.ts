@@ -35,6 +35,7 @@ import type {
   ProductAnswerRecord,
   ProductFeatureCandidateRecord,
   ProductTaskCandidateRecord,
+  OperationsSnapshotRecord,
   SearchResultRecord,
   SemanticProcessingRun,
   SourceCoverageRecord,
@@ -1608,6 +1609,177 @@ export class KnowledgeRepository {
         warnings
       };
     });
+  }
+
+  async getOperationsSnapshot(): Promise<OperationsSnapshotRecord> {
+    await this.initialize();
+    const generatedAt = new Date().toISOString();
+    if (!this.pool) {
+      return {
+        generatedAt,
+        storageMode: "seed",
+        totals: {
+          products: products.length,
+          activeProducts: products.filter((product) => product.visibilityStatus === "active").length,
+          connectors: connectorConfigs.length,
+          enabledConnectors: connectorConfigs.filter((connector) => connector.enabled).length,
+          artifacts: 0,
+          mappedArtifacts: 0,
+          needsReviewArtifacts: 0,
+          ignoredArtifacts: 0,
+          chunks: 0,
+          semantics: 0,
+          embeddings: 0,
+          relationships: 0,
+          qualitySignals: qualitySignals.length,
+          truthAssertions: 0,
+          truthConflicts: 0
+        },
+        connectorReadiness: { healthy: 0, warning: 0, failed: 0, notRun: connectorConfigs.length, blockedConnectorIds: [] },
+        coverageReadiness: { notPulled: 0, pulled: 0, chunked: 0, activeMissingRequired: [] },
+        pipelineReadiness: {
+          mapping: "empty",
+          chunking: "empty",
+          semantics: "empty",
+          embeddings: "empty",
+          relationships: "empty",
+          gapAnalysis: qualitySignals.length > 0 ? "has-gaps" : "clear",
+          truthGovernance: "empty"
+        },
+        reviewBacklog: { artifacts: 0, highSeveritySignals: qualitySignals.filter((signal) => signal.severity === "high").length, openTruthConflicts: 0, topReasons: [] },
+        nextRecommendedActions: ["Configure Postgres storage before running live ingestion."]
+      };
+    }
+
+    const productList = await this.getProducts();
+    const connectors = await this.getConnectorConfigs();
+    const sourceHealth = await this.getSourceHealth();
+    const coverage = await this.getSourceCoverage();
+    const mappingCounts = await this.getSourceMappingCounts();
+    const semanticCounts = await this.getSemanticCounts();
+    const embeddingCounts = await this.getEmbeddingCounts();
+    const relationshipCounts = await this.getRelationshipCounts();
+    const qualitySignalRows = await this.pool.query<{ severity: KnowledgeQualitySignal["severity"]; count: string }>(
+      "select severity, count(*) from knowledge_quality_signals group by severity"
+    );
+    const truthStatusRows = await this.pool.query<{ status: TruthAssertionRecord["status"]; count: string }>(
+      "select status, count(*) from truth_assertions group by status"
+    );
+    const openTruthConflictRows = await this.pool.query<{ count: string }>(
+      "select count(*) from truth_conflicts where status in ('open', 'acknowledged')"
+    );
+    const artifactTotalRows = await this.pool.query<{ count: string }>("select count(*) from source_artifacts");
+    const topReasonRows = await this.pool.query<{ reason: string | null; count: string }>(
+      `select coalesce(nullif(mapping_rationale, ''), 'No mapping rationale') as reason, count(*)
+       from source_artifacts
+       where mapping_status in ('unmapped', 'needs-review')
+       group by coalesce(nullif(mapping_rationale, ''), 'No mapping rationale')
+       order by count(*) desc, reason asc
+       limit 5`
+    );
+
+    const chunks = await this.getChunkCount();
+    const relationships = Object.values(relationshipCounts).reduce((sum, count) => sum + count, 0);
+    const qualitySignalsTotal = qualitySignalRows.rows.reduce((sum, row) => sum + Number(row.count), 0);
+    const highSeveritySignals = qualitySignalRows.rows
+      .filter((row) => row.severity === "high")
+      .reduce((sum, row) => sum + Number(row.count), 0);
+    const truthAssertions = truthStatusRows.rows.reduce((sum, row) => sum + Number(row.count), 0);
+    const needsReviewTruthAssertions = truthStatusRows.rows
+      .filter((row) => row.status === "conflicted" || row.status === "needs-review" || row.status === "stale")
+      .reduce((sum, row) => sum + Number(row.count), 0);
+    const openTruthConflicts = Number(openTruthConflictRows.rows[0]?.count ?? 0);
+    const artifacts = Number(artifactTotalRows.rows[0]?.count ?? 0);
+    const mappedArtifacts = mappingCounts.mapped ?? 0;
+    const needsReviewArtifacts = (mappingCounts["needs-review"] ?? 0) + (mappingCounts.unmapped ?? 0);
+    const ignoredArtifacts = mappingCounts.ignored ?? 0;
+    const connectorHealthCounts = sourceHealth.reduce(
+      (counts, item) => ({
+        healthy: counts.healthy + (item.health === "healthy" ? 1 : 0),
+        warning: counts.warning + (item.health === "warning" ? 1 : 0),
+        failed: counts.failed + (item.health === "failed" ? 1 : 0),
+        notRun: counts.notRun + (item.health === "not-run" ? 1 : 0)
+      }),
+      { healthy: 0, warning: 0, failed: 0, notRun: 0 }
+    );
+    const coverageStatusCounts = coverage.reduce(
+      (counts, item) => ({
+        notPulled: counts.notPulled + (item.coverageStatus === "not-pulled" ? 1 : 0),
+        pulled: counts.pulled + (item.coverageStatus === "pulled" ? 1 : 0),
+        chunked: counts.chunked + (item.coverageStatus === "chunked" ? 1 : 0)
+      }),
+      { notPulled: 0, pulled: 0, chunked: 0 }
+    );
+    const activeMissingRequired = coverage
+      .filter(
+        (item) =>
+          item.visibilityStatus === "active" &&
+          item.coverageStatus === "not-pulled" &&
+          ["help-articles", "api-documentation", "release-notes"].includes(item.branchId)
+      )
+      .map((item) => ({
+        productId: item.productId,
+        productLabel: item.productLabel,
+        branchId: item.branchId,
+        branchLabel: item.branchLabel,
+        sourceFamily: item.sourceFamily
+      }));
+
+    const nextRecommendedActions = [
+      ...(connectors.some((connector) => connector.enabled && connector.lastStatus === "never-run")
+        ? ["Run enabled connectors through /api/ingestion/pipeline."]
+        : []),
+      ...(needsReviewArtifacts > 0 ? ["Resolve source artifact mapping review backlog before relying on answers broadly."] : []),
+      ...(chunks === 0 && mappedArtifacts > 0 ? ["Run chunking for mapped artifacts."] : []),
+      ...(chunks > 0 && semanticCounts.total < chunks ? ["Run semantic processing to complete chunk understanding."] : []),
+      ...(chunks > 0 && embeddingCounts.total < chunks ? ["Run embedding processing to complete hybrid retrieval readiness."] : []),
+      ...(relationships === 0 && artifacts > 0 ? ["Build the link graph from stored source artifacts."] : []),
+      ...(activeMissingRequired.length > 0 ? ["Pull required active product branches with missing coverage."] : []),
+      ...(openTruthConflicts > 0 ? ["Review open truth conflicts before exposing answers to broader users."] : [])
+    ];
+
+    return {
+      generatedAt,
+      storageMode: "postgres",
+      totals: {
+        products: productList.length,
+        activeProducts: productList.filter((product) => product.visibilityStatus === "active").length,
+        connectors: connectors.length,
+        enabledConnectors: connectors.filter((connector) => connector.enabled).length,
+        artifacts,
+        mappedArtifacts,
+        needsReviewArtifacts,
+        ignoredArtifacts,
+        chunks,
+        semantics: semanticCounts.total,
+        embeddings: embeddingCounts.total,
+        relationships,
+        qualitySignals: qualitySignalsTotal,
+        truthAssertions,
+        truthConflicts: openTruthConflicts
+      },
+      connectorReadiness: {
+        ...connectorHealthCounts,
+        blockedConnectorIds: sourceHealth.filter((item) => item.health === "failed" || item.health === "warning").map((item) => item.connectorId)
+      },
+      coverageReadiness: { ...coverageStatusCounts, activeMissingRequired },
+      pipelineReadiness: {
+        mapping: artifacts === 0 ? "empty" : needsReviewArtifacts > 0 ? "needs-review" : "ready",
+        chunking: chunks > 0 ? "ready" : "empty",
+        semantics: semanticCounts.total === 0 ? "empty" : semanticCounts.total < chunks ? "partial" : "ready",
+        embeddings: embeddingCounts.total === 0 ? "empty" : embeddingCounts.total < chunks ? "partial" : "ready",
+        relationships: relationships > 0 ? "ready" : "empty",
+        gapAnalysis: qualitySignalsTotal > 0 ? "has-gaps" : "clear",
+        truthGovernance: truthAssertions === 0 ? "empty" : needsReviewTruthAssertions > 0 || openTruthConflicts > 0 ? "needs-review" : "ready"
+      },
+      reviewBacklog: {
+        artifacts: needsReviewArtifacts,
+        highSeveritySignals,
+        openTruthConflicts,
+        topReasons: topReasonRows.rows.map((row) => ({ reason: row.reason ?? "No mapping rationale", count: Number(row.count) }))
+      },
+      nextRecommendedActions: nextRecommendedActions.length > 0 ? nextRecommendedActions : ["Backend knowledge substrate is ready for frontend/admin workflow surfacing."]
+    };
   }
 
   private async upsertQualitySignal(signal: KnowledgeQualitySignal) {

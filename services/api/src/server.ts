@@ -611,6 +611,11 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  if (path === "/api/operations/snapshot" && request.method === "GET") {
+    sendJson(response, 200, await repository.getOperationsSnapshot());
+    return;
+  }
+
   if (path === "/api/source-artifacts" && request.method === "GET") {
     sendJson(
       response,

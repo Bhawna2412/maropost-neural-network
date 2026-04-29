@@ -19,6 +19,7 @@ This implementation adds:
 - Galaxy connector foundation for categories, knowledge bases, and articles.
 - Source-specific Galaxy connectors for Help, Community, Product Ideas, Resources, Training, and API documentation.
 - Managed ingestion orchestration for selected or enabled connectors, followed by mapping, chunking, semantics, embeddings, link graph, gap analysis, and truth governance.
+- Operations snapshot API for admin readiness, review backlog, source coverage blockers, and recommended next actions.
 - Docker Compose Postgres for local development.
 
 ## Run Locally
