@@ -114,6 +114,11 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  if (path === "/api/gap-analysis" && request.method === "GET") {
+    sendJson(response, 200, await repository.getQualitySignals());
+    return;
+  }
+
   if (path === "/api/endpoints" && request.method === "GET") {
     sendJson(response, 200, state.apiEndpointRegistry);
     return;
@@ -261,6 +266,11 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  if (path === "/api/gap-analysis/run" && request.method === "POST") {
+    sendJson(response, 200, await repository.runGapAnalysis());
+    return;
+  }
+
   if (path === "/api/source-artifacts/classify" && request.method === "POST") {
     const artifacts = await repository.getSourceArtifacts({ limit: 1000 });
     const run = classifyArtifacts(artifacts);
@@ -333,12 +343,14 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       const chunkingRun = await repository.chunkMappedArtifacts();
       const semanticRun = await repository.processChunkSemantics();
       const embeddingRun = await repository.processChunkEmbeddings();
+      const gapAnalysisRun = await repository.runGapAnalysis();
       sendJson(response, 200, {
         run: finishedRun,
         classify: { ...classifyRun, updated },
         chunking: chunkingRun,
         semantics: semanticRun,
-        embeddings: embeddingRun
+        embeddings: embeddingRun,
+        gapAnalysis: gapAnalysisRun
       });
     } catch (error) {
       run.status = "failed";

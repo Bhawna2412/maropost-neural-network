@@ -183,7 +183,7 @@ export interface KnowledgeQualitySignal {
   id: string;
   label: string;
   productId: ProductId;
-  moduleId: string;
+  moduleId: string | null;
   type:
     | "stale-evidence-candidate"
     | "missing-coverage-candidate"
@@ -193,7 +193,16 @@ export interface KnowledgeQualitySignal {
     | "low-confidence-answer";
   severity: "low" | "medium" | "high";
   sourceCount: number;
+  metadata?: Record<string, unknown>;
   createdAt: string;
+}
+
+export interface GapAnalysisRunRecord {
+  generatedSignals: number;
+  byType: Record<KnowledgeQualitySignal["type"], number>;
+  bySeverity: Record<KnowledgeQualitySignal["severity"], number>;
+  generatedAt: string;
+  analyzerVersion: string;
 }
 
 export interface ConnectorConfigRecord {

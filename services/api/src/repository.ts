@@ -16,6 +16,7 @@ import type {
   ApiEndpointRegistryEntry,
   ConnectorConfigRecord,
   IngestionRunRecord,
+  GapAnalysisRunRecord,
   KnowledgeQualitySignal,
   ManagedConfigRecord,
   MaropostProduct,
@@ -57,6 +58,8 @@ const { Pool } = pg;
 
 const stableId = (prefix: string, value: string) =>
   `${prefix}-${createHash("sha256").update(value).digest("hex").slice(0, 24)}`;
+
+const GAP_ANALYZER_VERSION = "gap-analysis-v1";
 
 const artifactContentHash = (artifact: Pick<SourceArtifactRecord, "title" | "sourceUrl" | "artifactType" | "raw">) =>
   createHash("sha256")
@@ -473,23 +476,25 @@ export class KnowledgeRepository {
       id: string;
       label: string;
       product_id: ProductId;
-      module_id: string;
+      module_id: string | null;
       signal_type: KnowledgeQualitySignal["type"];
       severity: KnowledgeQualitySignal["severity"];
       source_count: number;
+      metadata: Record<string, unknown>;
       created_at: Date;
     }>(
-      "select id, label, product_id, module_id, signal_type, severity, source_count, created_at from knowledge_quality_signals order by created_at desc"
+      "select id, label, product_id, module_id, signal_type, severity, source_count, metadata, created_at from knowledge_quality_signals order by created_at desc"
     );
 
     return result.rows.map((row) => ({
       id: row.id,
       label: row.label,
       productId: row.product_id,
-      moduleId: row.module_id.replace(`${row.product_id}-`, ""),
+      moduleId: row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null,
       type: row.signal_type,
       severity: row.severity,
       sourceCount: row.source_count,
+      metadata: row.metadata,
       createdAt: row.created_at.toISOString().slice(0, 10)
     }));
   }
@@ -803,6 +808,207 @@ export class KnowledgeRepository {
         };
       })
     );
+  }
+
+  private async upsertQualitySignal(signal: KnowledgeQualitySignal) {
+    if (!this.pool) {
+      return;
+    }
+
+    await this.pool.query(
+      `insert into knowledge_quality_signals (id, product_id, module_id, signal_type, label, severity, source_count, metadata, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       on conflict (id) do update set
+         label = excluded.label,
+         severity = excluded.severity,
+         source_count = excluded.source_count,
+         metadata = excluded.metadata,
+         created_at = excluded.created_at`,
+      [
+        signal.id,
+        signal.productId,
+        signal.moduleId ? `${signal.productId}-${signal.moduleId}` : null,
+        signal.type,
+        signal.label,
+        signal.severity,
+        signal.sourceCount,
+        JSON.stringify(signal.metadata ?? {}),
+        signal.createdAt
+      ]
+    );
+  }
+
+  async runGapAnalysis(): Promise<GapAnalysisRunRecord> {
+    if (!this.pool) {
+      return {
+        generatedSignals: 0,
+        byType: {
+          "stale-evidence-candidate": 0,
+          "missing-coverage-candidate": 0,
+          "weak-evidence": 0,
+          "unmapped-content": 0,
+          "broken-relationship": 0,
+          "low-confidence-answer": 0
+        },
+        bySeverity: { low: 0, medium: 0, high: 0 },
+        generatedAt: new Date().toISOString(),
+        analyzerVersion: GAP_ANALYZER_VERSION
+      };
+    }
+
+    await this.initialize();
+    await this.pool.query("delete from knowledge_quality_signals where metadata->>'generatedBy' = $1", [GAP_ANALYZER_VERSION]);
+    const generatedAt = new Date().toISOString();
+    const products = (await this.getProducts()).filter((product) => product.visibilityStatus === "active");
+    const coverage = await this.getSourceCoverage();
+    const signals: KnowledgeQualitySignal[] = [];
+
+    for (const item of coverage.filter((row) => row.visibilityStatus === "active" && row.coverageStatus === "not-pulled")) {
+      const severity: KnowledgeQualitySignal["severity"] =
+        item.branchId === "help-articles" || item.branchId === "api-documentation" || item.branchId === "release-notes" ? "high" : "medium";
+      signals.push({
+        id: stableId("gap", `${GAP_ANALYZER_VERSION}:missing:${item.productId}:${item.branchId}`),
+        productId: item.productId,
+        moduleId: null,
+        type: "missing-coverage-candidate",
+        severity,
+        sourceCount: 0,
+        label: `${item.productLabel} has no pulled ${item.branchLabel} coverage`,
+        metadata: {
+          generatedBy: GAP_ANALYZER_VERSION,
+          gapKind: "branch-missing-coverage",
+          branchId: item.branchId,
+          branchLabel: item.branchLabel,
+          expectedSourceFamily: item.sourceFamily
+        },
+        createdAt: generatedAt
+      });
+    }
+
+    const weakRows = await this.pool.query<{
+      product_id: ProductId;
+      module_id: string;
+      chunk_count: string;
+      authoritative_count: string;
+      branch_count: string;
+    }>(
+      `select product_id, module_id, count(*) as chunk_count,
+        count(*) filter (where branch_id in ('help-articles', 'api-documentation', 'training-videos', 'release-notes')) as authoritative_count,
+        count(distinct branch_id) as branch_count
+       from artifact_chunks
+       where product_id is not null and module_id is not null
+       group by product_id, module_id`
+    );
+    const visibleProductIds = new Set(products.map((product) => product.id));
+    for (const row of weakRows.rows.filter((row) => visibleProductIds.has(row.product_id) && Number(row.authoritative_count) === 0)) {
+      const moduleId = row.module_id.replace(`${row.product_id}-`, "");
+      const product = products.find((item) => item.id === row.product_id);
+      const module = product?.modules.find((item) => item.id === moduleId);
+      signals.push({
+        id: stableId("gap", `${GAP_ANALYZER_VERSION}:weak:${row.product_id}:${moduleId}`),
+        productId: row.product_id,
+        moduleId,
+        type: "weak-evidence",
+        severity: Number(row.chunk_count) >= 5 ? "high" : "medium",
+        sourceCount: Number(row.chunk_count),
+        label: `${product?.label ?? row.product_id} ${module?.label ?? moduleId} has evidence but no authoritative source branch`,
+        metadata: {
+          generatedBy: GAP_ANALYZER_VERSION,
+          gapKind: "module-weak-evidence",
+          chunkCount: Number(row.chunk_count),
+          authoritativeCount: Number(row.authoritative_count),
+          branchCount: Number(row.branch_count)
+        },
+        createdAt: generatedAt
+      });
+    }
+
+    const unmappedRows = await this.pool.query<{
+      product_id: ProductId | null;
+      module_id: string | null;
+      artifact_count: string;
+    }>(
+      `select product_id, module_id, count(*) as artifact_count
+       from source_artifacts
+       where mapping_status in ('unmapped', 'needs-review')
+       group by product_id, module_id`
+    );
+    for (const row of unmappedRows.rows) {
+      const productId = row.product_id && visibleProductIds.has(row.product_id) ? row.product_id : "category-x";
+      const moduleId = row.module_id && row.product_id ? row.module_id.replace(`${row.product_id}-`, "") : null;
+      signals.push({
+        id: stableId("gap", `${GAP_ANALYZER_VERSION}:unmapped:${productId}:${moduleId ?? "branch"}:${row.artifact_count}`),
+        productId,
+        moduleId,
+        type: "unmapped-content",
+        severity: Number(row.artifact_count) >= 25 ? "high" : "medium",
+        sourceCount: Number(row.artifact_count),
+        label: `${row.artifact_count} source artifacts still need mapping review`,
+        metadata: {
+          generatedBy: GAP_ANALYZER_VERSION,
+          gapKind: "mapping-review-backlog",
+          originalProductId: row.product_id,
+          artifactCount: Number(row.artifact_count)
+        },
+        createdAt: generatedAt
+      });
+    }
+
+    const staleRows = await this.pool.query<{
+      product_id: ProductId;
+      module_id: string | null;
+      stale_count: string;
+    }>(
+      `select product_id, module_id, count(*) as stale_count
+       from source_artifacts
+       where product_id is not null
+         and ((content_changed_at is not null and artifact_version > 1) or last_fetched_at < now() - interval '90 days')
+       group by product_id, module_id`
+    );
+    for (const row of staleRows.rows.filter((row) => visibleProductIds.has(row.product_id))) {
+      const moduleId = row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null;
+      signals.push({
+        id: stableId("gap", `${GAP_ANALYZER_VERSION}:stale:${row.product_id}:${moduleId ?? "branch"}`),
+        productId: row.product_id,
+        moduleId,
+        type: "stale-evidence-candidate",
+        severity: Number(row.stale_count) >= 10 ? "high" : "medium",
+        sourceCount: Number(row.stale_count),
+        label: `${row.stale_count} source artifacts may need freshness review`,
+        metadata: {
+          generatedBy: GAP_ANALYZER_VERSION,
+          gapKind: "freshness-review",
+          staleCount: Number(row.stale_count)
+        },
+        createdAt: generatedAt
+      });
+    }
+
+    for (const signal of signals) {
+      await this.upsertQualitySignal(signal);
+    }
+
+    const byType = {
+      "stale-evidence-candidate": 0,
+      "missing-coverage-candidate": 0,
+      "weak-evidence": 0,
+      "unmapped-content": 0,
+      "broken-relationship": 0,
+      "low-confidence-answer": 0
+    } satisfies Record<KnowledgeQualitySignal["type"], number>;
+    const bySeverity = { low: 0, medium: 0, high: 0 } satisfies Record<KnowledgeQualitySignal["severity"], number>;
+    for (const signal of signals) {
+      byType[signal.type] += 1;
+      bySeverity[signal.severity] += 1;
+    }
+
+    return {
+      generatedSignals: signals.length,
+      byType,
+      bySeverity,
+      generatedAt,
+      analyzerVersion: GAP_ANALYZER_VERSION
+    };
   }
 
   async getProductKnowledge(productId: ProductId) {

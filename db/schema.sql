@@ -282,6 +282,7 @@ create index if not exists relationship_records_to_idx on relationship_records(t
 create index if not exists evidence_records_product_idx on evidence_records(product_id);
 create index if not exists evidence_records_source_family_idx on evidence_records(source_family);
 create index if not exists quality_signals_product_idx on knowledge_quality_signals(product_id);
+create index if not exists quality_signals_type_idx on knowledge_quality_signals(signal_type);
 create index if not exists source_artifacts_product_idx on source_artifacts(product_id);
 create index if not exists source_artifacts_mapping_idx on source_artifacts(mapping_status);
 create index if not exists source_artifacts_connector_idx on source_artifacts(connector_id);
