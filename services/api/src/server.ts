@@ -199,31 +199,39 @@ const connectorSelectionFromBody = (connectors: ConnectorConfigRecord[], body: R
   const sourceFamilies = Array.isArray(body.sourceFamilies)
     ? body.sourceFamilies.filter((item): item is ConnectorConfigRecord["sourceFamily"] => typeof item === "string")
     : [];
+  const productIds = Array.isArray(body.productIds) ? body.productIds.filter((item): item is ProductId => typeof item === "string") : [];
   const includePaused = body.includePaused === true;
   const includeDraft = body.includeDraft === true;
   const includeDisabled = body.includeDisabled === true;
-  const selected = connectors.filter((connector) => {
+  const selected = connectors.flatMap((connector) => {
     if (connectorIds.length > 0 && !connectorIds.includes(connector.id)) {
-      return false;
+      return [];
     }
     if (sourceFamilies.length > 0 && !sourceFamilies.includes(connector.sourceFamily)) {
-      return false;
+      return [];
+    }
+    const scopedProductIds =
+      productIds.length > 0
+        ? connector.productIds.filter((productId) => productIds.includes(productId))
+        : connector.productIds;
+    if (productIds.length > 0 && scopedProductIds.length === 0) {
+      return [];
     }
     if (connectorIds.length > 0) {
-      return true;
+      return [{ ...connector, productIds: scopedProductIds }];
     }
     if (!includeDisabled && !connector.enabled) {
-      return false;
+      return [];
     }
     if (connector.state === "draft" && !includeDraft) {
-      return false;
+      return [];
     }
     if (connector.state === "paused" && !includePaused) {
-      return false;
+      return [];
     }
-    return connector.state === "enabled" || includeDraft || includePaused;
+    return connector.state === "enabled" || includeDraft || includePaused ? [{ ...connector, productIds: scopedProductIds }] : [];
   });
-  return { selected, connectorIds, sourceFamilies };
+  return { selected, connectorIds, sourceFamilies, productIds };
 };
 
 const pipelineStages: IngestionPipelinePlanRecord["downstreamStages"] = [
@@ -238,7 +246,7 @@ const pipelineStages: IngestionPipelinePlanRecord["downstreamStages"] = [
 ];
 
 const buildIngestionPipelinePlan = (connectors: ConnectorConfigRecord[], body: Record<string, unknown>): IngestionPipelinePlanRecord => {
-  const { selected, connectorIds, sourceFamilies } = connectorSelectionFromBody(connectors, body);
+  const { selected, connectorIds, sourceFamilies, productIds } = connectorSelectionFromBody(connectors, body);
   const selectedIds = new Set(selected.map((connector) => connector.id));
   const skippedConnectors = connectors
     .filter((connector) => !selectedIds.has(connector.id))
@@ -248,6 +256,8 @@ const buildIngestionPipelinePlan = (connectors: ConnectorConfigRecord[], body: R
           ? "Connector was not requested by connectorIds."
           : sourceFamilies.length > 0 && !sourceFamilies.includes(connector.sourceFamily)
             ? "Connector source family was not requested."
+            : productIds.length > 0 && connector.productIds.every((productId) => !productIds.includes(productId))
+              ? "Connector has no overlap with requested productIds."
             : !connector.enabled
               ? "Connector is disabled."
               : connector.state === "draft"
