@@ -30,6 +30,7 @@ import type {
   LinkGraphBuildRun,
   LinkRelationship,
   OntologySpine,
+  ProductAnswerPlanRecord,
   ProductCandidateReviewRecord,
   ProductAnswerRecord,
   ProductFeatureCandidateRecord,
@@ -54,6 +55,7 @@ import type {
   UatEvidenceRecord
 } from "../../../packages/core/src/index.ts";
 import { buildCitedAnswer } from "./answerEngine.ts";
+import { buildAnswerPlan } from "./answerPlanner.ts";
 import { buildChunksForArtifact } from "./chunker.ts";
 import {
   buildLocalEmbedding,
@@ -3504,12 +3506,37 @@ export class KnowledgeRepository {
     query: string,
     filters: { productId?: ProductId | null; branchId?: BranchId | null; role?: UserRole | null; limit?: number } = {}
   ): Promise<ProductAnswerRecord> {
+    const answerPlan = await this.planAnswer(query, filters);
     const candidates = await this.searchChunks(query, { ...filters, limit: Math.max(filters.limit ?? 8, 8) });
     const embeddingCounts = await this.getEmbeddingCounts();
-    return buildCitedAnswer(query, candidates, filters, {
-      embeddingStatus: embeddingCounts.total > 0 ? "available" : "not-configured",
-      embeddingProvider: embeddingCounts.total > 0 ? embeddingCounts.provider : null,
-      embeddingModel: embeddingCounts.total > 0 ? embeddingCounts.model : null
+    return {
+      ...buildCitedAnswer(query, candidates, filters, {
+        embeddingStatus: embeddingCounts.total > 0 ? "available" : "not-configured",
+        embeddingProvider: embeddingCounts.total > 0 ? embeddingCounts.provider : null,
+        embeddingModel: embeddingCounts.total > 0 ? embeddingCounts.model : null
+      }),
+      answerPlan
+    };
+  }
+
+  async planAnswer(
+    query: string,
+    filters: { productId?: ProductId | null; role?: UserRole | null; limit?: number } = {}
+  ): Promise<ProductAnswerPlanRecord> {
+    const product = filters.productId ? (await this.getProducts()).find((item) => item.id === filters.productId) ?? null : null;
+    const inferredFeatures = filters.productId
+      ? await this.getFeatureCandidates({ productId: filters.productId, limit: Math.max(filters.limit ?? 50, 50) })
+      : [];
+    const inferredTasks = filters.productId
+      ? await this.getTaskCandidates({ productId: filters.productId, limit: Math.max(filters.limit ?? 50, 50) })
+      : [];
+    return buildAnswerPlan({
+      query,
+      product,
+      productId: filters.productId ?? null,
+      role: filters.role ?? null,
+      features: inferredFeatures,
+      tasks: inferredTasks
     });
   }
 

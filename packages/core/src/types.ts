@@ -526,6 +526,30 @@ export interface SearchResultRecord {
   };
 }
 
+export interface ProductAnswerPlanRecord {
+  query: string;
+  productId: ProductId | null;
+  role: UserRole | null;
+  intent:
+    | "how-to"
+    | "operational-recommendation"
+    | "troubleshooting"
+    | "configuration"
+    | "developer-reference"
+    | "documentation-review"
+    | "product-demand"
+    | "general";
+  confidence: number;
+  inferredModules: Array<{ id: string; label: string; confidence: number }>;
+  inferredFeatures: Array<{ id: string; label: string; moduleId: string | null; status: ProductFeatureCandidateRecord["status"]; confidence: number }>;
+  inferredTasks: Array<{ id: string; label: string; moduleId: string | null; status: ProductTaskCandidateRecord["status"]; confidence: number }>;
+  sourcePriorities: Array<{ branchId: BranchId; reason: string; weight: number }>;
+  retrievalQueries: string[];
+  synthesisMode: "cited-retrieval" | "role-aware-guidance" | "cross-source-recommendation";
+  warnings: string[];
+  generatedAt: string;
+}
+
 export interface AnswerCitationRecord {
   id: string;
   chunkId: string;
@@ -567,6 +591,7 @@ export interface ProductAnswerRecord {
     embeddingModel: string | null;
     candidateCount: number;
   };
+  answerPlan?: ProductAnswerPlanRecord;
   generatedAt: string;
 }
 

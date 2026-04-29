@@ -661,6 +661,19 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  if (path === "/api/answer-plan" && request.method === "GET") {
+    sendJson(
+      response,
+      200,
+      await repository.planAnswer(url.searchParams.get("q") ?? "", {
+        productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
+        role: url.searchParams.get("role") as UserRole | null,
+        limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
+      })
+    );
+    return;
+  }
+
   if (path === "/api/answer" && request.method === "GET") {
     sendJson(
       response,
