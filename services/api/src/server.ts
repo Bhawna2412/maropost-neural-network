@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { classifyArtifacts } from "./artifactMapper.ts";
 import { GalaxyClient } from "./galaxyClient.ts";
 import { KnowledgeRepository } from "./repository.ts";
-import type { BranchId, ProductId, SourceArtifactRecord, UserRole } from "../../../packages/core/src/index.ts";
+import type { BranchId, ProductId, SourceArtifactRecord, TruthAssertionRecord, TruthConflictRecord, UserRole } from "../../../packages/core/src/index.ts";
 
 const port = Number.parseInt(process.env.PORT ?? "4310", 10);
 const repository = new KnowledgeRepository();
@@ -164,6 +164,34 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
 
   if (path === "/api/gap-analysis" && request.method === "GET") {
     sendJson(response, 200, await repository.getQualitySignals());
+    return;
+  }
+
+  if (path === "/api/truth/assertions" && request.method === "GET") {
+    sendJson(
+      response,
+      200,
+      await repository.getTruthAssertions({
+        productId: url.searchParams.get("productId") as ProductId | null,
+        moduleId: url.searchParams.get("moduleId"),
+        status: url.searchParams.get("status") as TruthAssertionRecord["status"] | null,
+        limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
+      })
+    );
+    return;
+  }
+
+  if (path === "/api/truth/conflicts" && request.method === "GET") {
+    sendJson(
+      response,
+      200,
+      await repository.getTruthConflicts({
+        productId: url.searchParams.get("productId") as ProductId | null,
+        moduleId: url.searchParams.get("moduleId"),
+        status: url.searchParams.get("status") as TruthConflictRecord["status"] | null,
+        limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
+      })
+    );
     return;
   }
 
@@ -381,6 +409,11 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  if (path === "/api/truth/evaluate" && request.method === "POST") {
+    sendJson(response, 200, await repository.processTruthGovernance());
+    return;
+  }
+
   if (path === "/api/source-artifacts/classify" && request.method === "POST") {
     const artifacts = await repository.getSourceArtifacts({ limit: 1000 });
     const run = classifyArtifacts(artifacts);
@@ -455,6 +488,7 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       const featureTaskRun = await repository.processFeatureTaskCandidates();
       const embeddingRun = await repository.processChunkEmbeddings();
       const gapAnalysisRun = await repository.runGapAnalysis();
+      const truthGovernanceRun = await repository.processTruthGovernance();
       sendJson(response, 200, {
         run: finishedRun,
         classify: { ...classifyRun, updated },
@@ -462,7 +496,8 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
         semantics: semanticRun,
         featureTasks: featureTaskRun,
         embeddings: embeddingRun,
-        gapAnalysis: gapAnalysisRun
+        gapAnalysis: gapAnalysisRun,
+        truthGovernance: truthGovernanceRun
       });
     } catch (error) {
       run.status = "failed";

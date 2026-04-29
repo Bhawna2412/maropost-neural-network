@@ -205,6 +205,50 @@ export interface GapAnalysisRunRecord {
   analyzerVersion: string;
 }
 
+export interface TruthAssertionRecord {
+  id: string;
+  productId: ProductId;
+  moduleId: string | null;
+  featureId: string | null;
+  taskId: string | null;
+  claim: string;
+  status: "supported" | "weak" | "stale" | "conflicted" | "needs-review";
+  confidence: number;
+  evidenceCount: number;
+  sourceFamilies: SourceFamily[];
+  branchIds: BranchId[];
+  ontologySpine: OntologySpine;
+  metadata: Record<string, unknown>;
+  generatedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TruthConflictRecord {
+  id: string;
+  productId: ProductId;
+  moduleId: string | null;
+  truthAssertionId: string | null;
+  conflictType: "stale-content" | "weak-evidence" | "mapping-review" | "source-disagreement";
+  severity: KnowledgeQualitySignal["severity"];
+  label: string;
+  evidenceCount: number;
+  sourceSignalIds: string[];
+  status: "open" | "acknowledged" | "resolved" | "dismissed";
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TruthGovernanceRunRecord {
+  assertionsGenerated: number;
+  conflictsGenerated: number;
+  byStatus: Record<TruthAssertionRecord["status"], number>;
+  byConflictType: Record<TruthConflictRecord["conflictType"], number>;
+  generatedAt: string;
+  analyzerVersion: string;
+}
+
 export interface ConnectorConfigRecord {
   id: string;
   sourceFamily: SourceFamily;

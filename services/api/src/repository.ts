@@ -37,11 +37,15 @@ import type {
   SearchResultRecord,
   SemanticProcessingRun,
   SourceCoverageRecord,
+  SourceFamily,
   SourceHealthRecord,
   SourceArtifactRecord,
   SourceArtifactVersionRecord,
   ArtifactMappingResult,
   RelationshipType,
+  TruthAssertionRecord,
+  TruthConflictRecord,
+  TruthGovernanceRunRecord,
   BranchId,
   UserRole,
   UatEvidenceRecord
@@ -66,6 +70,7 @@ const stableId = (prefix: string, value: string) =>
 
 const GAP_ANALYZER_VERSION = "gap-analysis-v1";
 const FEATURE_TASK_ANALYZER_VERSION = "feature-task-candidate-v1";
+const TRUTH_GOVERNANCE_VERSION = "truth-governance-v1";
 
 const artifactContentHash = (artifact: Pick<SourceArtifactRecord, "title" | "sourceUrl" | "artifactType" | "raw">) =>
   createHash("sha256")
@@ -86,6 +91,26 @@ const normalizeUrl = (url: string) => {
     return parsed.toString().replace(/\/$/, "");
   } catch {
     return url.trim();
+  }
+};
+
+const branchSourceFamily = (branchId: BranchId): SourceFamily => {
+  switch (branchId) {
+    case "release-notes":
+      return "release-notes";
+    case "api-documentation":
+      return "api-docs";
+    case "training-videos":
+      return "training-video";
+    case "community-discussions":
+      return "community";
+    case "product-ideas":
+      return "product-ideas";
+    case "resources-blogs":
+      return "resources-blogs";
+    case "help-articles":
+    default:
+      return "galaxy-help";
   }
 };
 
@@ -1191,6 +1216,466 @@ export class KnowledgeRepository {
       generatedAt,
       analyzerVersion: GAP_ANALYZER_VERSION
     };
+  }
+
+  async getTruthAssertions(
+    filters: { productId?: ProductId | null; moduleId?: string | null; status?: TruthAssertionRecord["status"] | null; limit?: number } = {}
+  ): Promise<TruthAssertionRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+    if (filters.productId) {
+      values.push(filters.productId);
+      conditions.push(`product_id = $${values.length}`);
+    }
+    if (filters.productId && filters.moduleId) {
+      values.push(`${filters.productId}-${filters.moduleId}`);
+      conditions.push(`module_id = $${values.length}`);
+    }
+    if (filters.status) {
+      values.push(filters.status);
+      conditions.push(`status = $${values.length}`);
+    }
+    values.push(Math.min(Math.max(filters.limit ?? 50, 1), 200));
+
+    const result = await this.pool.query<{
+      id: string;
+      product_id: ProductId;
+      module_id: string | null;
+      feature_id: string | null;
+      task_id: string | null;
+      claim: string;
+      status: TruthAssertionRecord["status"];
+      confidence: string;
+      evidence_count: number;
+      source_families: SourceFamily[];
+      branch_ids: BranchId[];
+      ontology_spine: unknown;
+      metadata: Record<string, unknown>;
+      generated_by: string;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `select id, product_id, module_id, feature_id, task_id, claim, status, confidence, evidence_count,
+        source_families, branch_ids, ontology_spine, metadata, generated_by, created_at, updated_at
+       from truth_assertions
+       ${conditions.length > 0 ? `where ${conditions.join(" and ")}` : ""}
+       order by case status when 'conflicted' then 1 when 'stale' then 2 when 'needs-review' then 3 when 'weak' then 4 else 5 end,
+        confidence asc, updated_at desc
+       limit $${values.length}`,
+      values
+    );
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      productId: row.product_id,
+      moduleId: row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null,
+      featureId: row.feature_id,
+      taskId: row.task_id,
+      claim: row.claim,
+      status: row.status,
+      confidence: Number(row.confidence),
+      evidenceCount: row.evidence_count,
+      sourceFamilies: row.source_families,
+      branchIds: row.branch_ids,
+      ontologySpine: spineFromValue(row.ontology_spine) ?? { root: "Maropost", product: null, branch: null, module: null, feature: null, task: null, folder: { path: [] }, article: null, section: null, chunk: null, evidence: null, path: ["Maropost"] },
+      metadata: row.metadata,
+      generatedBy: row.generated_by,
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString()
+    }));
+  }
+
+  async getTruthConflicts(
+    filters: { productId?: ProductId | null; moduleId?: string | null; status?: TruthConflictRecord["status"] | null; limit?: number } = {}
+  ): Promise<TruthConflictRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+    if (filters.productId) {
+      values.push(filters.productId);
+      conditions.push(`product_id = $${values.length}`);
+    }
+    if (filters.productId && filters.moduleId) {
+      values.push(`${filters.productId}-${filters.moduleId}`);
+      conditions.push(`module_id = $${values.length}`);
+    }
+    if (filters.status) {
+      values.push(filters.status);
+      conditions.push(`status = $${values.length}`);
+    }
+    values.push(Math.min(Math.max(filters.limit ?? 50, 1), 200));
+
+    const result = await this.pool.query<{
+      id: string;
+      product_id: ProductId;
+      module_id: string | null;
+      truth_assertion_id: string | null;
+      conflict_type: TruthConflictRecord["conflictType"];
+      severity: TruthConflictRecord["severity"];
+      label: string;
+      evidence_count: number;
+      source_signal_ids: string[];
+      status: TruthConflictRecord["status"];
+      metadata: Record<string, unknown>;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `select id, product_id, module_id, truth_assertion_id, conflict_type, severity, label, evidence_count,
+        source_signal_ids, status, metadata, created_at, updated_at
+       from truth_conflicts
+       ${conditions.length > 0 ? `where ${conditions.join(" and ")}` : ""}
+       order by case severity when 'high' then 1 when 'medium' then 2 else 3 end, updated_at desc
+       limit $${values.length}`,
+      values
+    );
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      productId: row.product_id,
+      moduleId: row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null,
+      truthAssertionId: row.truth_assertion_id,
+      conflictType: row.conflict_type,
+      severity: row.severity,
+      label: row.label,
+      evidenceCount: row.evidence_count,
+      sourceSignalIds: row.source_signal_ids,
+      status: row.status,
+      metadata: row.metadata,
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString()
+    }));
+  }
+
+  async processTruthGovernance(): Promise<TruthGovernanceRunRecord> {
+    if (!this.pool) {
+      return {
+        assertionsGenerated: 0,
+        conflictsGenerated: 0,
+        byStatus: { supported: 0, weak: 0, stale: 0, conflicted: 0, "needs-review": 0 },
+        byConflictType: { "stale-content": 0, "weak-evidence": 0, "mapping-review": 0, "source-disagreement": 0 },
+        generatedAt: new Date().toISOString(),
+        analyzerVersion: TRUTH_GOVERNANCE_VERSION
+      };
+    }
+
+    await this.initialize();
+    await this.runGapAnalysis();
+    await this.pool.query("delete from truth_conflicts where metadata->>'generatedBy' = $1", [TRUTH_GOVERNANCE_VERSION]);
+    await this.pool.query("delete from truth_assertions where generated_by = $1", [TRUTH_GOVERNANCE_VERSION]);
+
+    const generatedAt = new Date().toISOString();
+    const productList = await this.getProducts();
+    const productsById = new Map(productList.map((product) => [product.id, product]));
+    const signals = await this.getQualitySignals();
+    const signalsByScope = new Map<string, KnowledgeQualitySignal[]>();
+    for (const signal of signals) {
+      const key = `${signal.productId}:${signal.moduleId ?? ""}`;
+      signalsByScope.set(key, [...(signalsByScope.get(key) ?? []), signal]);
+    }
+
+    const uatByScope = new Map<string, UatEvidenceRecord[]>();
+    for (const item of uatEvidence) {
+      const key = `${item.productId}:${item.moduleId}`;
+      uatByScope.set(key, [...(uatByScope.get(key) ?? []), item]);
+    }
+
+    const coverageRows = await this.pool.query<{
+      product_id: ProductId;
+      module_id: string | null;
+      evidence_count: string;
+      help_count: string;
+      release_count: string;
+      api_count: string;
+      training_count: string;
+      community_count: string;
+      idea_count: string;
+      branch_ids: BranchId[];
+    }>(
+      `select product_id, module_id, count(*) as evidence_count,
+        count(*) filter (where branch_id = 'help-articles') as help_count,
+        count(*) filter (where branch_id = 'release-notes') as release_count,
+        count(*) filter (where branch_id = 'api-documentation') as api_count,
+        count(*) filter (where branch_id = 'training-videos') as training_count,
+        count(*) filter (where branch_id = 'community-discussions') as community_count,
+        count(*) filter (where branch_id = 'product-ideas') as idea_count,
+        array_remove(array_agg(distinct branch_id), null) as branch_ids
+       from artifact_chunks
+       where product_id is not null
+       group by product_id, module_id`
+    );
+
+    let assertionsGenerated = 0;
+    let conflictsGenerated = 0;
+    const byStatus = { supported: 0, weak: 0, stale: 0, conflicted: 0, "needs-review": 0 } satisfies Record<TruthAssertionRecord["status"], number>;
+    const byConflictType = {
+      "stale-content": 0,
+      "weak-evidence": 0,
+      "mapping-review": 0,
+      "source-disagreement": 0
+    } satisfies Record<TruthConflictRecord["conflictType"], number>;
+
+    for (const row of coverageRows.rows) {
+      const moduleId = row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null;
+      const product = productsById.get(row.product_id);
+      const module = moduleId ? product?.modules.find((item) => item.id === moduleId) : null;
+      const scopedSignals = signalsByScope.get(`${row.product_id}:${moduleId ?? ""}`) ?? [];
+      const scopedUat = moduleId ? uatByScope.get(`${row.product_id}:${moduleId}`) ?? [] : [];
+      const branchIds = row.branch_ids ?? [];
+      const sourceFamilies = [...new Set(branchIds.map(branchSourceFamily))];
+      if (scopedUat.length > 0) {
+        sourceFamilies.push("uat-observation");
+      }
+      const authoritativeCount = Number(row.help_count) + Number(row.release_count) + Number(row.api_count) + Number(row.training_count);
+      const hasStale = scopedSignals.some((signal) => signal.type === "stale-evidence-candidate");
+      const hasWeak = scopedSignals.some((signal) => signal.type === "weak-evidence");
+      const hasMappingReview = scopedSignals.some((signal) => signal.type === "unmapped-content" || signal.type === "missing-coverage-candidate");
+      const hasHighRisk = scopedSignals.some((signal) => signal.severity === "high");
+      const status: TruthAssertionRecord["status"] = hasHighRisk
+        ? "conflicted"
+        : hasStale
+          ? "stale"
+          : hasMappingReview
+            ? "needs-review"
+            : authoritativeCount > 0
+              ? "supported"
+              : "weak";
+      const confidence = status === "conflicted"
+        ? 0.35
+        : Number(row.help_count) > 0 && Number(row.release_count) > 0 && scopedUat.length > 0
+          ? 0.92
+          : authoritativeCount >= 2
+            ? 0.84
+            : authoritativeCount === 1
+              ? 0.72
+              : 0.42;
+      const assertionId = stableId("truth", `${TRUTH_GOVERNANCE_VERSION}:${row.product_id}:${moduleId ?? "product"}:${status}`);
+      const spine: OntologySpine = {
+        root: "Maropost",
+        product: product ? { id: product.id, label: product.label } : { id: row.product_id, label: row.product_id },
+        branch: null,
+        module: moduleId ? { id: moduleId, label: module?.label ?? moduleId } : null,
+        feature: null,
+        task: null,
+        folder: { path: [] },
+        article: null,
+        section: null,
+        chunk: null,
+        evidence: { id: assertionId },
+        path: ["Maropost", product?.label ?? row.product_id, ...(module ? [module.label] : []), "Truth"]
+      };
+      const claim = `${product?.label ?? row.product_id}${module ? ` ${module.label}` : ""} has ${status} knowledge evidence across ${sourceFamilies.length} source families`;
+      await this.upsertTruthAssertion({
+        id: assertionId,
+        productId: row.product_id,
+        moduleId,
+        featureId: null,
+        taskId: null,
+        claim,
+        status,
+        confidence,
+        evidenceCount: Number(row.evidence_count) + scopedUat.length,
+        sourceFamilies: [...new Set(sourceFamilies)],
+        branchIds,
+        ontologySpine: spine,
+        metadata: {
+          generatedBy: TRUTH_GOVERNANCE_VERSION,
+          helpCount: Number(row.help_count),
+          releaseCount: Number(row.release_count),
+          apiCount: Number(row.api_count),
+          trainingCount: Number(row.training_count),
+          communityCount: Number(row.community_count),
+          ideaCount: Number(row.idea_count),
+          uatCount: scopedUat.length,
+          signalIds: scopedSignals.map((signal) => signal.id)
+        },
+        generatedBy: TRUTH_GOVERNANCE_VERSION,
+        createdAt: generatedAt,
+        updatedAt: generatedAt
+      });
+      await this.materializeTruthAssertion(assertionId, row.product_id, moduleId, claim, status, confidence);
+      assertionsGenerated += 1;
+      byStatus[status] += 1;
+
+      for (const signal of scopedSignals.filter((item) => ["stale-evidence-candidate", "weak-evidence", "unmapped-content"].includes(item.type))) {
+        const conflictType: TruthConflictRecord["conflictType"] =
+          signal.type === "stale-evidence-candidate" ? "stale-content" : signal.type === "weak-evidence" ? "weak-evidence" : "mapping-review";
+        const conflictId = stableId("truth-conflict", `${TRUTH_GOVERNANCE_VERSION}:${assertionId}:${signal.id}`);
+        await this.upsertTruthConflict({
+          id: conflictId,
+          productId: signal.productId,
+          moduleId: signal.moduleId,
+          truthAssertionId: assertionId,
+          conflictType,
+          severity: signal.severity,
+          label: signal.label,
+          evidenceCount: signal.sourceCount,
+          sourceSignalIds: [signal.id],
+          status: "open",
+          metadata: { generatedBy: TRUTH_GOVERNANCE_VERSION, qualitySignal: signal },
+          createdAt: generatedAt,
+          updatedAt: generatedAt
+        });
+        conflictsGenerated += 1;
+        byConflictType[conflictType] += 1;
+      }
+    }
+
+    const verifiedRows = await this.pool.query<{
+      id: string;
+      feature_id: string | null;
+      product_id: ProductId;
+      module_id: string | null;
+      label: string;
+      source_count: number;
+      evidence: Array<{ chunkId: string; artifactId: string; sourceUrl: string; title: string }>;
+      ontology_spine: unknown;
+      kind: "feature" | "task";
+    }>(
+      `select id, null::text as feature_id, product_id, module_id, label, source_count, evidence, ontology_spine, 'feature' as kind
+       from product_features where status = 'verified'
+       union all
+       select id, feature_id, product_id, module_id, label, source_count, evidence, ontology_spine, 'task' as kind
+       from product_tasks where status = 'verified'`
+    );
+    for (const row of verifiedRows.rows) {
+      const moduleId = row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null;
+      const assertionId = stableId("truth", `${TRUTH_GOVERNANCE_VERSION}:verified:${row.kind}:${row.id}`);
+      const spine = spineFromValue(row.ontology_spine) ?? { root: "Maropost", product: null, branch: null, module: null, feature: null, task: null, folder: { path: [] }, article: null, section: null, chunk: null, evidence: null, path: ["Maropost"] };
+      await this.upsertTruthAssertion({
+        id: assertionId,
+        productId: row.product_id,
+        moduleId,
+        featureId: row.kind === "feature" ? row.id : row.feature_id,
+        taskId: row.kind === "task" ? row.id : null,
+        claim: `${row.kind === "feature" ? "Feature" : "Task"} "${row.label}" is admin-verified`,
+        status: "supported",
+        confidence: 0.95,
+        evidenceCount: row.source_count,
+        sourceFamilies: [],
+        branchIds: [],
+        ontologySpine: { ...spine, evidence: { id: assertionId } },
+        metadata: { generatedBy: TRUTH_GOVERNANCE_VERSION, candidateId: row.id, candidateKind: row.kind, evidence: row.evidence },
+        generatedBy: TRUTH_GOVERNANCE_VERSION,
+        createdAt: generatedAt,
+        updatedAt: generatedAt
+      });
+      await this.materializeTruthAssertion(assertionId, row.product_id, moduleId, row.label, "supported", 0.95);
+      assertionsGenerated += 1;
+      byStatus.supported += 1;
+    }
+
+    return {
+      assertionsGenerated,
+      conflictsGenerated,
+      byStatus,
+      byConflictType,
+      generatedAt,
+      analyzerVersion: TRUTH_GOVERNANCE_VERSION
+    };
+  }
+
+  private async upsertTruthAssertion(assertion: TruthAssertionRecord) {
+    if (!this.pool) {
+      return;
+    }
+
+    await this.pool.query(
+      `insert into truth_assertions (
+         id, product_id, module_id, feature_id, task_id, claim, status, confidence, evidence_count,
+         source_families, branch_ids, ontology_spine, metadata, generated_by, created_at, updated_at
+       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+       on conflict (id) do update set claim = excluded.claim, status = excluded.status,
+       confidence = excluded.confidence, evidence_count = excluded.evidence_count,
+       source_families = excluded.source_families, branch_ids = excluded.branch_ids,
+       ontology_spine = excluded.ontology_spine, metadata = excluded.metadata,
+       generated_by = excluded.generated_by, updated_at = excluded.updated_at`,
+      [
+        assertion.id,
+        assertion.productId,
+        assertion.moduleId ? `${assertion.productId}-${assertion.moduleId}` : null,
+        assertion.featureId,
+        assertion.taskId,
+        assertion.claim,
+        assertion.status,
+        assertion.confidence,
+        assertion.evidenceCount,
+        assertion.sourceFamilies,
+        assertion.branchIds,
+        JSON.stringify(assertion.ontologySpine),
+        JSON.stringify(assertion.metadata),
+        assertion.generatedBy,
+        assertion.createdAt,
+        assertion.updatedAt
+      ]
+    );
+  }
+
+  private async upsertTruthConflict(conflict: TruthConflictRecord) {
+    if (!this.pool) {
+      return;
+    }
+
+    await this.pool.query(
+      `insert into truth_conflicts (
+         id, product_id, module_id, truth_assertion_id, conflict_type, severity, label, evidence_count,
+         source_signal_ids, status, metadata, created_at, updated_at
+       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       on conflict (id) do update set truth_assertion_id = excluded.truth_assertion_id,
+       conflict_type = excluded.conflict_type, severity = excluded.severity, label = excluded.label,
+       evidence_count = excluded.evidence_count, source_signal_ids = excluded.source_signal_ids,
+       status = excluded.status, metadata = excluded.metadata, updated_at = excluded.updated_at`,
+      [
+        conflict.id,
+        conflict.productId,
+        conflict.moduleId ? `${conflict.productId}-${conflict.moduleId}` : null,
+        conflict.truthAssertionId,
+        conflict.conflictType,
+        conflict.severity,
+        conflict.label,
+        conflict.evidenceCount,
+        conflict.sourceSignalIds,
+        conflict.status,
+        JSON.stringify(conflict.metadata),
+        conflict.createdAt,
+        conflict.updatedAt
+      ]
+    );
+  }
+
+  private async materializeTruthAssertion(
+    assertionId: string,
+    productId: ProductId,
+    moduleId: string | null,
+    claim: string,
+    status: TruthAssertionRecord["status"],
+    confidence: number
+  ) {
+    if (!this.pool) {
+      return;
+    }
+
+    await this.ensureProductGraphNode(productId);
+    if (moduleId) {
+      await this.ensureModuleGraphNode(productId, moduleId);
+    }
+    const truthNodeId = `truth-${assertionId}`;
+    await this.upsertKnowledgeNode(truthNodeId, "truth", claim, productId, {
+      truthAssertionId: assertionId,
+      status,
+      confidence,
+      moduleId
+    });
+    const parentNodeId = moduleId ? `product-${productId}-module-${moduleId}` : `product-${productId}`;
+    await this.upsertRelationship(parentNodeId, truthNodeId, "contains", "admin", confidence);
   }
 
   async getProductKnowledge(productId: ProductId) {

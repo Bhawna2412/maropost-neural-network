@@ -172,6 +172,41 @@ create table if not exists knowledge_quality_signals (
   created_at timestamptz not null default now()
 );
 
+create table if not exists truth_assertions (
+  id text primary key,
+  product_id text not null references products(id),
+  module_id text references product_modules(id),
+  feature_id text references product_features(id) on delete set null,
+  task_id text references product_tasks(id) on delete set null,
+  claim text not null,
+  status text not null check (status in ('supported', 'weak', 'stale', 'conflicted', 'needs-review')),
+  confidence numeric(5, 4) not null check (confidence >= 0 and confidence <= 1),
+  evidence_count integer not null default 0,
+  source_families text[] not null default array[]::text[],
+  branch_ids text[] not null default array[]::text[],
+  ontology_spine jsonb not null default '{}'::jsonb,
+  metadata jsonb not null default '{}'::jsonb,
+  generated_by text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists truth_conflicts (
+  id text primary key,
+  product_id text not null references products(id),
+  module_id text references product_modules(id),
+  truth_assertion_id text references truth_assertions(id) on delete cascade,
+  conflict_type text not null check (conflict_type in ('stale-content', 'weak-evidence', 'mapping-review', 'source-disagreement')),
+  severity text not null check (severity in ('low', 'medium', 'high')),
+  label text not null,
+  evidence_count integer not null default 0,
+  source_signal_ids text[] not null default array[]::text[],
+  status text not null default 'open' check (status in ('open', 'acknowledged', 'resolved', 'dismissed')),
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 create table if not exists connector_configs (
   id text primary key,
   source_family text not null,
@@ -322,6 +357,11 @@ create index if not exists evidence_records_product_idx on evidence_records(prod
 create index if not exists evidence_records_source_family_idx on evidence_records(source_family);
 create index if not exists quality_signals_product_idx on knowledge_quality_signals(product_id);
 create index if not exists quality_signals_type_idx on knowledge_quality_signals(signal_type);
+create index if not exists truth_assertions_product_idx on truth_assertions(product_id);
+create index if not exists truth_assertions_module_idx on truth_assertions(module_id);
+create index if not exists truth_assertions_status_idx on truth_assertions(status);
+create index if not exists truth_conflicts_product_idx on truth_conflicts(product_id);
+create index if not exists truth_conflicts_status_idx on truth_conflicts(status);
 create index if not exists source_artifacts_product_idx on source_artifacts(product_id);
 create index if not exists source_artifacts_mapping_idx on source_artifacts(mapping_status);
 create index if not exists source_artifacts_connector_idx on source_artifacts(connector_id);
