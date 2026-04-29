@@ -528,6 +528,111 @@ export class KnowledgeRepository {
     }));
   }
 
+  async upsertConnectorConfig(input: ConnectorConfigRecord): Promise<ConnectorConfigRecord> {
+    if (!this.pool) {
+      throw new Error("Postgres storage is required for connector configuration.");
+    }
+
+    await this.initialize();
+    await this.pool.query(
+      `insert into connector_configs (
+        id, source_family, label, base_url, auth_type, state, enabled, product_ids, schedule, last_run_at, last_status, updated_at
+      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now())
+      on conflict (id) do update set source_family = excluded.source_family,
+      label = excluded.label, base_url = excluded.base_url, auth_type = excluded.auth_type,
+      state = excluded.state, enabled = excluded.enabled, product_ids = excluded.product_ids,
+      schedule = excluded.schedule, last_run_at = coalesce(connector_configs.last_run_at, excluded.last_run_at),
+      last_status = case when connector_configs.last_status = 'never-run' then excluded.last_status else connector_configs.last_status end,
+      updated_at = now()`,
+      [
+        input.id,
+        input.sourceFamily,
+        input.label,
+        input.baseUrl,
+        input.authType,
+        input.state,
+        input.enabled,
+        input.productIds,
+        input.schedule,
+        input.lastRunAt,
+        input.lastStatus
+      ]
+    );
+    const connector = (await this.getConnectorConfigs()).find((item) => item.id === input.id);
+    if (!connector) {
+      throw new Error("Failed to read saved connector.");
+    }
+    return connector;
+  }
+
+  async updateConnectorConfig(
+    connectorId: string,
+    patch: Partial<Pick<ConnectorConfigRecord, "sourceFamily" | "label" | "baseUrl" | "authType" | "state" | "enabled" | "productIds" | "schedule">>
+  ): Promise<ConnectorConfigRecord | null> {
+    if (!this.pool) {
+      return null;
+    }
+
+    await this.initialize();
+    const existing = (await this.getConnectorConfigs()).find((connector) => connector.id === connectorId);
+    if (!existing) {
+      return null;
+    }
+    return this.upsertConnectorConfig({
+      ...existing,
+      sourceFamily: patch.sourceFamily ?? existing.sourceFamily,
+      label: patch.label ?? existing.label,
+      baseUrl: patch.baseUrl ?? existing.baseUrl,
+      authType: patch.authType ?? existing.authType,
+      state: patch.state ?? existing.state,
+      enabled: patch.enabled ?? existing.enabled,
+      productIds: patch.productIds ?? existing.productIds,
+      schedule: patch.schedule ?? existing.schedule
+    });
+  }
+
+  async getIngestionRuns(filters: { connectorId?: string | null; limit?: number } = {}): Promise<IngestionRunRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const values: unknown[] = [];
+    const conditions: string[] = [];
+    if (filters.connectorId) {
+      values.push(filters.connectorId);
+      conditions.push(`connector_id = $${values.length}`);
+    }
+    values.push(Math.min(Math.max(filters.limit ?? 50, 1), 200));
+    const result = await this.pool.query<{
+      id: string;
+      connector_id: string;
+      status: IngestionRunRecord["status"];
+      started_at: Date;
+      finished_at: Date | null;
+      discovered_count: number;
+      stored_count: number;
+      error: string | null;
+    }>(
+      `select id, connector_id, status, started_at, finished_at, discovered_count, stored_count, error
+       from ingestion_runs
+       ${conditions.length > 0 ? `where ${conditions.join(" and ")}` : ""}
+       order by started_at desc
+       limit $${values.length}`,
+      values
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      connectorId: row.connector_id,
+      status: row.status,
+      startedAt: row.started_at.toISOString(),
+      finishedAt: row.finished_at?.toISOString() ?? null,
+      discoveredCount: row.discovered_count,
+      storedCount: row.stored_count,
+      error: row.error
+    }));
+  }
+
   async getManagedConfigs(): Promise<ManagedConfigRecord[]> {
     if (!this.pool) {
       return managedConfigs;

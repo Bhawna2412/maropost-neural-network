@@ -5,6 +5,7 @@ import { GalaxyClient } from "./galaxyClient.ts";
 import { KnowledgeRepository } from "./repository.ts";
 import type {
   BranchId,
+  ConnectorConfigRecord,
   ManagedConfigRecord,
   MaropostProduct,
   ProductId,
@@ -411,7 +412,75 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
   }
 
   if (path === "/api/connectors" && request.method === "GET") {
-    sendJson(response, 200, state.connectorConfigs);
+    sendJson(response, 200, await repository.getConnectorConfigs());
+    return;
+  }
+
+  if (path === "/api/connectors" && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const id = textBodyValue(body, "id");
+    const label = textBodyValue(body, "label");
+    const baseUrl = textBodyValue(body, "baseUrl");
+    if (!id || !label || !baseUrl) {
+      sendJson(response, 400, { error: "Expected id, label, and baseUrl" });
+      return;
+    }
+    const connector = await repository.upsertConnectorConfig({
+      id,
+      sourceFamily: (textBodyValue(body, "sourceFamily") || "galaxy-help") as ConnectorConfigRecord["sourceFamily"],
+      label,
+      baseUrl,
+      authType: (textBodyValue(body, "authType") || "bearer") as ConnectorConfigRecord["authType"],
+      state: (textBodyValue(body, "state") || "draft") as ConnectorConfigRecord["state"],
+      enabled: typeof body.enabled === "boolean" ? body.enabled : false,
+      productIds: Array.isArray(body.productIds) ? (body.productIds.filter((item) => typeof item === "string") as ProductId[]) : [],
+      schedule: textBodyValue(body, "schedule") || "manual",
+      lastRunAt: null,
+      lastStatus: "never-run"
+    });
+    sendJson(response, 200, connector);
+    return;
+  }
+
+  const connectorAdminMatch = path.match(/^\/api\/connectors\/([^/]+)$/);
+  if (connectorAdminMatch && request.method === "PATCH") {
+    const body = await readJsonBody(request);
+    const connector = await repository.updateConnectorConfig(connectorAdminMatch[1], {
+      sourceFamily: optionalTextBodyValue(body, "sourceFamily") as ConnectorConfigRecord["sourceFamily"] | undefined,
+      label: optionalTextBodyValue(body, "label") ?? undefined,
+      baseUrl: optionalTextBodyValue(body, "baseUrl") ?? undefined,
+      authType: optionalTextBodyValue(body, "authType") as ConnectorConfigRecord["authType"] | undefined,
+      state: optionalTextBodyValue(body, "state") as ConnectorConfigRecord["state"] | undefined,
+      enabled: typeof body.enabled === "boolean" ? body.enabled : undefined,
+      productIds: Array.isArray(body.productIds) ? (body.productIds.filter((item) => typeof item === "string") as ProductId[]) : undefined,
+      schedule: optionalTextBodyValue(body, "schedule") ?? undefined
+    });
+    sendJson(response, connector ? 200 : 404, connector ?? { error: "Connector not found" });
+    return;
+  }
+
+  if (path === "/api/ingestion/runs" && request.method === "GET") {
+    sendJson(
+      response,
+      200,
+      await repository.getIngestionRuns({
+        connectorId: url.searchParams.get("connectorId"),
+        limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
+      })
+    );
+    return;
+  }
+
+  const connectorRunsMatch = path.match(/^\/api\/connectors\/([^/]+)\/runs$/);
+  if (connectorRunsMatch && request.method === "GET") {
+    sendJson(
+      response,
+      200,
+      await repository.getIngestionRuns({
+        connectorId: connectorRunsMatch[1],
+        limit: Number.parseInt(url.searchParams.get("limit") ?? "25", 10)
+      })
+    );
     return;
   }
 
@@ -647,7 +716,7 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
 
   const ingestionMatch = path.match(/^\/api\/ingestion\/connectors\/([^/]+)\/discover$/);
   if (ingestionMatch && request.method === "POST") {
-    const connector = state.connectorConfigs.find((config) => config.id === ingestionMatch[1]);
+    const connector = (await repository.getConnectorConfigs()).find((config) => config.id === ingestionMatch[1]);
     if (!connector) {
       sendJson(response, 404, { error: "Connector not found" });
       return;
@@ -672,7 +741,7 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
 
   const pipelineMatch = path.match(/^\/api\/ingestion\/connectors\/([^/]+)\/pipeline$/);
   if (pipelineMatch && request.method === "POST") {
-    const connector = state.connectorConfigs.find((config) => config.id === pipelineMatch[1]);
+    const connector = (await repository.getConnectorConfigs()).find((config) => config.id === pipelineMatch[1]);
     if (!connector) {
       sendJson(response, 404, { error: "Connector not found" });
       return;
