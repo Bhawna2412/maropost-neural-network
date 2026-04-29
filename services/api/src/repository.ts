@@ -26,10 +26,13 @@ import type {
   ChunkEmbeddingRecord,
   ChunkSemanticRecord,
   EmbeddingProcessingRun,
+  FeatureTaskCandidateRun,
   LinkGraphBuildRun,
   LinkRelationship,
   OntologySpine,
   ProductAnswerRecord,
+  ProductFeatureCandidateRecord,
+  ProductTaskCandidateRecord,
   SearchResultRecord,
   SemanticProcessingRun,
   SourceCoverageRecord,
@@ -61,6 +64,7 @@ const stableId = (prefix: string, value: string) =>
   `${prefix}-${createHash("sha256").update(value).digest("hex").slice(0, 24)}`;
 
 const GAP_ANALYZER_VERSION = "gap-analysis-v1";
+const FEATURE_TASK_ANALYZER_VERSION = "feature-task-candidate-v1";
 
 const artifactContentHash = (artifact: Pick<SourceArtifactRecord, "title" | "sourceUrl" | "artifactType" | "raw">) =>
   createHash("sha256")
@@ -151,6 +155,33 @@ const relationshipTypeForUrl = (url: string, artifact: SourceArtifactRecord, tar
 
 const spineFromValue = (value: unknown) =>
   value && typeof value === "object" && "root" in value ? (value as OntologySpine) : null;
+
+const normalizeCandidateLabel = (value: string) =>
+  value
+    .replace(/\s+/g, " ")
+    .replace(/[<>]/g, "")
+    .trim()
+    .replace(/[.:;,\s]+$/, "");
+
+const isUsableCandidateLabel = (value: string) => {
+  const label = normalizeCandidateLabel(value);
+  if (label.length < 6 || label.length > 120) {
+    return false;
+  }
+  if (/^(hi|hello|regards|thanks|thank you|please note|note)$/i.test(label)) {
+    return false;
+  }
+  if (/^(home|overview|workflow|optional additions|prerequisites)$/i.test(label)) {
+    return false;
+  }
+  if (/^release notes?\b/i.test(label) || /\(\d+\)$/.test(label)) {
+    return false;
+  }
+  if (/support@|https?:\/\//i.test(label)) {
+    return false;
+  }
+  return /[a-z]/i.test(label);
+};
 
 type ChunkRow = {
   id: string;
@@ -1612,6 +1643,274 @@ export class KnowledgeRepository {
       createdAt: row.created_at.toISOString(),
       updatedAt: row.updated_at.toISOString()
     }));
+  }
+
+  async processFeatureTaskCandidates(): Promise<FeatureTaskCandidateRun> {
+    if (!this.pool) {
+      return {
+        semanticRecordsProcessed: 0,
+        featureCandidatesUpserted: 0,
+        taskCandidatesUpserted: 0,
+        analyzerVersion: FEATURE_TASK_ANALYZER_VERSION
+      };
+    }
+
+    await this.initialize();
+    await this.pool.query("delete from product_tasks where metadata->>'generatedBy' = $1", [FEATURE_TASK_ANALYZER_VERSION]);
+    await this.pool.query("delete from product_features where metadata->>'generatedBy' = $1", [FEATURE_TASK_ANALYZER_VERSION]);
+
+    const result = await this.pool.query<{
+      id: string;
+      chunk_id: string;
+      artifact_id: string;
+      product_id: ProductId | null;
+      module_id: string | null;
+      branch_id: BranchId | null;
+      roles: UserRole[];
+      feature_candidates: string[];
+      task_candidates: string[];
+      confidence: string;
+      ontology_spine: unknown;
+      source_url: string;
+      title: string;
+    }>(
+      `select s.id, s.chunk_id, s.artifact_id, s.product_id, s.module_id, s.branch_id, s.roles,
+        s.feature_candidates, s.task_candidates, s.confidence, s.ontology_spine, c.source_url, c.title
+       from chunk_semantics s
+       join artifact_chunks c on c.id = s.chunk_id
+       where s.product_id is not null
+       order by s.updated_at desc`
+    );
+
+    const featureIdsByKey = new Map<string, string>();
+    let featureCandidatesUpserted = 0;
+    let taskCandidatesUpserted = 0;
+
+    for (const row of result.rows) {
+      if (!row.product_id) {
+        continue;
+      }
+      const moduleId = row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null;
+      const evidence = [{ chunkId: row.chunk_id, artifactId: row.artifact_id, sourceUrl: row.source_url, title: row.title }];
+      const spine = spineFromValue(row.ontology_spine) ?? { root: "Maropost", product: null, branch: null, module: null, feature: null, task: null, folder: { path: [] }, article: null, section: null, chunk: null, evidence: null, path: ["Maropost"] };
+      const confidence = Number(row.confidence ?? 0.5);
+      const featureLabels = row.feature_candidates.map(normalizeCandidateLabel).filter(isUsableCandidateLabel).slice(0, 4);
+      const taskLabels = row.task_candidates.map(normalizeCandidateLabel).filter(isUsableCandidateLabel).slice(0, 4);
+      const primaryFeatureLabel = featureLabels[0] ?? row.title;
+      let primaryFeatureId: string | null = null;
+
+      for (const label of featureLabels) {
+        const featureId = stableId("feature", `${row.product_id}:${moduleId ?? "global"}:${label.toLowerCase()}`);
+        primaryFeatureId ??= featureId;
+        featureIdsByKey.set(`${row.product_id}:${moduleId ?? ""}:${label.toLowerCase()}`, featureId);
+        await this.pool.query(
+          `insert into product_features (
+            id, product_id, module_id, label, status, confidence, source_count, evidence, ontology_spine, metadata, created_at, updated_at
+          ) values ($1, $2, $3, $4, 'candidate', $5, 1, $6, $7, $8, now(), now())
+          on conflict (id) do update set
+            confidence = greatest(product_features.confidence, excluded.confidence),
+            source_count = product_features.source_count + 1,
+            evidence = product_features.evidence || excluded.evidence,
+            ontology_spine = excluded.ontology_spine,
+            metadata = excluded.metadata,
+            updated_at = now()`,
+          [
+            featureId,
+            row.product_id,
+            row.product_id && moduleId ? `${row.product_id}-${moduleId}` : null,
+            label,
+            Number(Math.min(0.92, confidence * 0.95).toFixed(4)),
+            JSON.stringify(evidence),
+            JSON.stringify({ ...spine, feature: { id: featureId, label } }),
+            JSON.stringify({ generatedBy: FEATURE_TASK_ANALYZER_VERSION, branchId: row.branch_id, semanticRecordId: row.id })
+          ]
+        );
+        featureCandidatesUpserted += 1;
+      }
+
+      for (const label of taskLabels) {
+        const taskFeatureId =
+          primaryFeatureId ??
+          featureIdsByKey.get(`${row.product_id}:${moduleId ?? ""}:${primaryFeatureLabel.toLowerCase()}`) ??
+          null;
+        const taskId = stableId("task", `${row.product_id}:${moduleId ?? "global"}:${taskFeatureId ?? "none"}:${label.toLowerCase()}`);
+        await this.pool.query(
+          `insert into product_tasks (
+            id, feature_id, product_id, module_id, label, role, status, confidence, source_count, evidence, ontology_spine, metadata, created_at, updated_at
+          ) values ($1, $2, $3, $4, $5, $6, 'candidate', $7, 1, $8, $9, $10, now(), now())
+          on conflict (id) do update set
+            confidence = greatest(product_tasks.confidence, excluded.confidence),
+            source_count = product_tasks.source_count + 1,
+            evidence = product_tasks.evidence || excluded.evidence,
+            ontology_spine = excluded.ontology_spine,
+            metadata = excluded.metadata,
+            updated_at = now()`,
+          [
+            taskId,
+            taskFeatureId,
+            row.product_id,
+            row.product_id && moduleId ? `${row.product_id}-${moduleId}` : null,
+            label,
+            row.roles[0] ?? null,
+            Number(Math.min(0.92, confidence).toFixed(4)),
+            JSON.stringify(evidence),
+            JSON.stringify({
+              ...spine,
+              feature: taskFeatureId ? { id: taskFeatureId, label: primaryFeatureLabel } : null,
+              task: { id: taskId, label }
+            }),
+            JSON.stringify({ generatedBy: FEATURE_TASK_ANALYZER_VERSION, branchId: row.branch_id, semanticRecordId: row.id })
+          ]
+        );
+        taskCandidatesUpserted += 1;
+      }
+    }
+
+    await this.pool.query("update product_modules set feature_count = 0, task_count = 0");
+    await this.pool.query(
+      `update product_modules m set feature_count = counts.count
+       from (select module_id, count(*)::int as count from product_features where status <> 'rejected' and module_id is not null group by module_id) counts
+       where m.id = counts.module_id`
+    );
+    await this.pool.query(
+      `update product_modules m set task_count = counts.count
+       from (select module_id, count(*)::int as count from product_tasks where status <> 'rejected' and module_id is not null group by module_id) counts
+       where m.id = counts.module_id`
+    );
+
+    return {
+      semanticRecordsProcessed: result.rows.length,
+      featureCandidatesUpserted,
+      taskCandidatesUpserted,
+      analyzerVersion: FEATURE_TASK_ANALYZER_VERSION
+    };
+  }
+
+  async getFeatureCandidates(filters: { productId?: ProductId | null; moduleId?: string | null; limit?: number } = {}): Promise<ProductFeatureCandidateRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+    if (filters.productId) {
+      values.push(filters.productId);
+      conditions.push(`product_id = $${values.length}`);
+    }
+    if (filters.productId && filters.moduleId) {
+      values.push(`${filters.productId}-${filters.moduleId}`);
+      conditions.push(`module_id = $${values.length}`);
+    }
+    values.push(Math.min(Math.max(filters.limit ?? 50, 1), 200));
+    const result = await this.pool.query<{
+      id: string;
+      product_id: ProductId;
+      module_id: string | null;
+      label: string;
+      status: ProductFeatureCandidateRecord["status"];
+      confidence: string;
+      source_count: number;
+      evidence: ProductFeatureCandidateRecord["evidence"];
+      ontology_spine: unknown;
+      metadata: Record<string, unknown>;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `select id, product_id, module_id, label, status, confidence, source_count, evidence, ontology_spine, metadata, created_at, updated_at
+       from product_features
+       ${conditions.length > 0 ? `where ${conditions.join(" and ")}` : ""}
+       order by confidence desc, source_count desc, label asc
+       limit $${values.length}`,
+      values
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      productId: row.product_id,
+      moduleId: row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null,
+      label: row.label,
+      status: row.status,
+      confidence: Number(row.confidence),
+      sourceCount: row.source_count,
+      evidence: row.evidence,
+      ontologySpine: spineFromValue(row.ontology_spine) ?? { root: "Maropost", product: null, branch: null, module: null, feature: null, task: null, folder: { path: [] }, article: null, section: null, chunk: null, evidence: null, path: ["Maropost"] },
+      metadata: row.metadata,
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString()
+    }));
+  }
+
+  async getTaskCandidates(filters: { productId?: ProductId | null; moduleId?: string | null; limit?: number } = {}): Promise<ProductTaskCandidateRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+    if (filters.productId) {
+      values.push(filters.productId);
+      conditions.push(`product_id = $${values.length}`);
+    }
+    if (filters.productId && filters.moduleId) {
+      values.push(`${filters.productId}-${filters.moduleId}`);
+      conditions.push(`module_id = $${values.length}`);
+    }
+    values.push(Math.min(Math.max(filters.limit ?? 50, 1), 200));
+    const result = await this.pool.query<{
+      id: string;
+      feature_id: string | null;
+      product_id: ProductId;
+      module_id: string | null;
+      label: string;
+      role: UserRole | null;
+      status: ProductTaskCandidateRecord["status"];
+      confidence: string;
+      source_count: number;
+      evidence: ProductTaskCandidateRecord["evidence"];
+      ontology_spine: unknown;
+      metadata: Record<string, unknown>;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `select id, feature_id, product_id, module_id, label, role, status, confidence, source_count,
+        evidence, ontology_spine, metadata, created_at, updated_at
+       from product_tasks
+       ${conditions.length > 0 ? `where ${conditions.join(" and ")}` : ""}
+       order by confidence desc, source_count desc, label asc
+       limit $${values.length}`,
+      values
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      featureId: row.feature_id,
+      productId: row.product_id,
+      moduleId: row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null,
+      label: row.label,
+      role: row.role,
+      status: row.status,
+      confidence: Number(row.confidence),
+      sourceCount: row.source_count,
+      evidence: row.evidence,
+      ontologySpine: spineFromValue(row.ontology_spine) ?? { root: "Maropost", product: null, branch: null, module: null, feature: null, task: null, folder: { path: [] }, article: null, section: null, chunk: null, evidence: null, path: ["Maropost"] },
+      metadata: row.metadata,
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString()
+    }));
+  }
+
+  async getFeatureTaskCounts() {
+    if (!this.pool) {
+      return { featureCandidates: 0, taskCandidates: 0 };
+    }
+
+    await this.initialize();
+    const features = await this.pool.query<{ count: string }>("select count(*) from product_features where status = 'candidate'");
+    const tasks = await this.pool.query<{ count: string }>("select count(*) from product_tasks where status = 'candidate'");
+    return {
+      featureCandidates: Number(features.rows[0]?.count ?? 0),
+      taskCandidates: Number(tasks.rows[0]?.count ?? 0)
+    };
   }
 
   async searchChunks(

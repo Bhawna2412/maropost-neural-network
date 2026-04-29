@@ -47,6 +47,40 @@ create table if not exists product_modules (
   unique (product_id, module_key)
 );
 
+create table if not exists product_features (
+  id text primary key,
+  product_id text not null references products(id),
+  module_id text references product_modules(id),
+  label text not null,
+  status text not null default 'candidate' check (status in ('candidate', 'verified', 'rejected')),
+  confidence numeric(5, 4) not null default 0.5,
+  source_count integer not null default 0,
+  evidence jsonb not null default '[]'::jsonb,
+  ontology_spine jsonb not null default '{}'::jsonb,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (product_id, module_id, label)
+);
+
+create table if not exists product_tasks (
+  id text primary key,
+  feature_id text references product_features(id) on delete set null,
+  product_id text not null references products(id),
+  module_id text references product_modules(id),
+  label text not null,
+  role text,
+  status text not null default 'candidate' check (status in ('candidate', 'verified', 'rejected')),
+  confidence numeric(5, 4) not null default 0.5,
+  source_count integer not null default 0,
+  evidence jsonb not null default '[]'::jsonb,
+  ontology_spine jsonb not null default '{}'::jsonb,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (product_id, module_id, feature_id, label)
+);
+
 alter table product_modules add column if not exists feature_count integer not null default 0;
 alter table product_modules add column if not exists task_count integer not null default 0;
 alter table product_modules add column if not exists evidence_count integer not null default 0;
@@ -279,6 +313,11 @@ create index if not exists artifact_chunks_product_idx on artifact_chunks(produc
 create index if not exists artifact_chunks_branch_idx on artifact_chunks(branch_id);
 create index if not exists relationship_records_from_idx on relationship_records(from_node_id);
 create index if not exists relationship_records_to_idx on relationship_records(to_node_id);
+create index if not exists product_features_product_idx on product_features(product_id);
+create index if not exists product_features_module_idx on product_features(module_id);
+create index if not exists product_tasks_product_idx on product_tasks(product_id);
+create index if not exists product_tasks_module_idx on product_tasks(module_id);
+create index if not exists product_tasks_feature_idx on product_tasks(feature_id);
 create index if not exists evidence_records_product_idx on evidence_records(product_id);
 create index if not exists evidence_records_source_family_idx on evidence_records(source_family);
 create index if not exists quality_signals_product_idx on knowledge_quality_signals(product_id);

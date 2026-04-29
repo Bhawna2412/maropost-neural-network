@@ -22,6 +22,7 @@ const sendJson = (response: import("node:http").ServerResponse, status: number, 
 const productSummary = async () => {
   const state = await repository.getState();
   const sourceHealth = await repository.getSourceHealth();
+  const featureTaskCounts = await repository.getFeatureTaskCounts();
   return {
     galaxyRoot: state.galaxyRoot,
     storageMode: state.storageMode,
@@ -33,6 +34,8 @@ const productSummary = async () => {
     chunkCount: state.chunkCount,
     semanticRecordCount: (await repository.getSemanticCounts()).total,
     embeddingRecordCount: (await repository.getEmbeddingCounts()).total,
+    featureCandidateCount: featureTaskCounts.featureCandidates,
+    taskCandidateCount: featureTaskCounts.taskCandidates,
     relationshipCount: Object.values(state.relationshipCounts).reduce((sum, count) => sum + count, 0),
     connectorCount: state.connectorConfigs.length,
     sourceHealthCounts: sourceHealth.reduce<Record<string, number>>((counts, item) => {
@@ -218,6 +221,32 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  if (path === "/api/features" && request.method === "GET") {
+    sendJson(
+      response,
+      200,
+      await repository.getFeatureCandidates({
+        productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
+        moduleId: url.searchParams.get("moduleId"),
+        limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
+      })
+    );
+    return;
+  }
+
+  if (path === "/api/tasks" && request.method === "GET") {
+    sendJson(
+      response,
+      200,
+      await repository.getTaskCandidates({
+        productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
+        moduleId: url.searchParams.get("moduleId"),
+        limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
+      })
+    );
+    return;
+  }
+
   if (path === "/api/search" && request.method === "GET") {
     sendJson(
       response,
@@ -273,6 +302,11 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
 
   if (path === "/api/embeddings/process" && request.method === "POST") {
     sendJson(response, 200, await repository.processChunkEmbeddings());
+    return;
+  }
+
+  if (path === "/api/feature-task-candidates/process" && request.method === "POST") {
+    sendJson(response, 200, await repository.processFeatureTaskCandidates());
     return;
   }
 
@@ -352,6 +386,7 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       const updated = await repository.updateArtifactMappings(classifyRun.results);
       const chunkingRun = await repository.chunkMappedArtifacts();
       const semanticRun = await repository.processChunkSemantics();
+      const featureTaskRun = await repository.processFeatureTaskCandidates();
       const embeddingRun = await repository.processChunkEmbeddings();
       const gapAnalysisRun = await repository.runGapAnalysis();
       sendJson(response, 200, {
@@ -359,6 +394,7 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
         classify: { ...classifyRun, updated },
         chunking: chunkingRun,
         semantics: semanticRun,
+        featureTasks: featureTaskRun,
         embeddings: embeddingRun,
         gapAnalysis: gapAnalysisRun
       });

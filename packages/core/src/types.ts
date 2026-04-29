@@ -361,6 +361,45 @@ export interface EmbeddingProcessingRun {
   dimensions: number;
 }
 
+export interface ProductFeatureCandidateRecord {
+  id: string;
+  productId: ProductId;
+  moduleId: string | null;
+  label: string;
+  status: "candidate" | "verified" | "rejected";
+  confidence: number;
+  sourceCount: number;
+  evidence: Array<{ chunkId: string; artifactId: string; sourceUrl: string; title: string }>;
+  ontologySpine: OntologySpine;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductTaskCandidateRecord {
+  id: string;
+  featureId: string | null;
+  productId: ProductId;
+  moduleId: string | null;
+  label: string;
+  role: UserRole | null;
+  status: "candidate" | "verified" | "rejected";
+  confidence: number;
+  sourceCount: number;
+  evidence: Array<{ chunkId: string; artifactId: string; sourceUrl: string; title: string }>;
+  ontologySpine: OntologySpine;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FeatureTaskCandidateRun {
+  semanticRecordsProcessed: number;
+  featureCandidatesUpserted: number;
+  taskCandidatesUpserted: number;
+  analyzerVersion: string;
+}
+
 export interface SearchResultRecord {
   chunk: KnowledgeChunkRecord;
   score: number;
