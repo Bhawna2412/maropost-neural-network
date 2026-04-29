@@ -21,6 +21,7 @@ const sendJson = (response: import("node:http").ServerResponse, status: number, 
 
 const productSummary = async () => {
   const state = await repository.getState();
+  const sourceHealth = await repository.getSourceHealth();
   return {
     galaxyRoot: state.galaxyRoot,
     storageMode: state.storageMode,
@@ -33,7 +34,11 @@ const productSummary = async () => {
     semanticRecordCount: (await repository.getSemanticCounts()).total,
     embeddingRecordCount: (await repository.getEmbeddingCounts()).total,
     relationshipCount: Object.values(state.relationshipCounts).reduce((sum, count) => sum + count, 0),
-    connectorCount: state.connectorConfigs.length
+    connectorCount: state.connectorConfigs.length,
+    sourceHealthCounts: sourceHealth.reduce<Record<string, number>>((counts, item) => {
+      counts[item.health] = (counts[item.health] ?? 0) + 1;
+      return counts;
+    }, {})
   };
 };
 
@@ -136,6 +141,11 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
 
   if (path === "/api/source-coverage" && request.method === "GET") {
     sendJson(response, 200, await repository.getSourceCoverage());
+    return;
+  }
+
+  if (path === "/api/source-health" && request.method === "GET") {
+    sendJson(response, 200, await repository.getSourceHealth());
     return;
   }
 

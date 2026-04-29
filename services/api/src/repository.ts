@@ -33,6 +33,7 @@ import type {
   SearchResultRecord,
   SemanticProcessingRun,
   SourceCoverageRecord,
+  SourceHealthRecord,
   SourceArtifactRecord,
   SourceArtifactVersionRecord,
   ArtifactMappingResult,
@@ -808,6 +809,155 @@ export class KnowledgeRepository {
         };
       })
     );
+  }
+
+  async getSourceHealth(): Promise<SourceHealthRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const connectors = await this.getConnectorConfigs();
+    const latestRunRows = await this.pool.query<{
+      id: string;
+      connector_id: string;
+      status: IngestionRunRecord["status"];
+      started_at: Date;
+      finished_at: Date | null;
+      discovered_count: number;
+      stored_count: number;
+      error: string | null;
+    }>(
+      `select distinct on (connector_id)
+        id, connector_id, status, started_at, finished_at, discovered_count, stored_count, error
+       from ingestion_runs
+       order by connector_id, started_at desc`
+    );
+    const artifactRows = await this.pool.query<{
+      connector_id: string;
+      artifact_count: string;
+      mapped_count: string;
+      needs_review_count: string;
+      ignored_count: string;
+    }>(
+      `select connector_id, count(*) as artifact_count,
+        count(*) filter (where mapping_status = 'mapped') as mapped_count,
+        count(*) filter (where mapping_status = 'needs-review') as needs_review_count,
+        count(*) filter (where mapping_status = 'ignored') as ignored_count
+       from source_artifacts
+       group by connector_id`
+    );
+    const chunkRows = await this.pool.query<{ connector_id: string; chunk_count: string }>(
+      `select a.connector_id, count(c.id) as chunk_count
+       from source_artifacts a
+       join artifact_chunks c on c.artifact_id = a.id
+       group by a.connector_id`
+    );
+    const semanticRows = await this.pool.query<{ connector_id: string; semantic_count: string }>(
+      `select a.connector_id, count(s.id) as semantic_count
+       from source_artifacts a
+       join chunk_semantics s on s.artifact_id = a.id
+       group by a.connector_id`
+    );
+    const embeddingRows = await this.pool.query<{ connector_id: string; embedding_count: string }>(
+      `select a.connector_id, count(e.id) as embedding_count
+       from source_artifacts a
+       join chunk_embeddings e on e.artifact_id = a.id
+       group by a.connector_id`
+    );
+    const relationshipRows = await this.pool.query<{ connector_id: string; relationship_count: string }>(
+      `select a.connector_id, count(r.id) as relationship_count
+       from source_artifacts a
+       join relationship_records r on r.from_node_id = concat('source-artifact-', a.id)
+       group by a.connector_id`
+    );
+    const gapRows = await this.pool.query<{ source_family: string; gap_count: string }>(
+      `select coalesce(metadata->>'expectedSourceFamily', metadata->>'sourceFamily') as source_family, count(*) as gap_count
+       from knowledge_quality_signals
+       where metadata->>'generatedBy' = $1
+       group by coalesce(metadata->>'expectedSourceFamily', metadata->>'sourceFamily')`,
+      [GAP_ANALYZER_VERSION]
+    );
+
+    const latestRuns = new Map(latestRunRows.rows.map((row) => [row.connector_id, row]));
+    const artifacts = new Map(artifactRows.rows.map((row) => [row.connector_id, row]));
+    const chunks = new Map(chunkRows.rows.map((row) => [row.connector_id, Number(row.chunk_count)]));
+    const semantics = new Map(semanticRows.rows.map((row) => [row.connector_id, Number(row.semantic_count)]));
+    const embeddings = new Map(embeddingRows.rows.map((row) => [row.connector_id, Number(row.embedding_count)]));
+    const relationships = new Map(relationshipRows.rows.map((row) => [row.connector_id, Number(row.relationship_count)]));
+    const gapsByFamily = new Map(gapRows.rows.map((row) => [row.source_family, Number(row.gap_count)]));
+
+    return connectors.map((connector) => {
+      const latestRun = latestRuns.get(connector.id);
+      const artifact = artifacts.get(connector.id);
+      const artifactCount = Number(artifact?.artifact_count ?? 0);
+      const mappedCount = Number(artifact?.mapped_count ?? 0);
+      const needsReviewCount = Number(artifact?.needs_review_count ?? 0);
+      const ignoredCount = Number(artifact?.ignored_count ?? 0);
+      const chunkCount = chunks.get(connector.id) ?? 0;
+      const semanticCount = semantics.get(connector.id) ?? 0;
+      const embeddingCount = embeddings.get(connector.id) ?? 0;
+      const relationshipCount = relationships.get(connector.id) ?? 0;
+      const gapSignalCount = gapsByFamily.get(connector.sourceFamily) ?? 0;
+      const warnings = [
+        ...(connector.lastStatus === "failed" ? ["Last ingestion failed."] : []),
+        ...(connector.lastStatus === "never-run" ? ["Connector has not run yet."] : []),
+        ...(artifactCount === 0 && connector.lastStatus === "success" ? ["Last run succeeded but no artifacts are stored."] : []),
+        ...(needsReviewCount > 0 ? [`${needsReviewCount} artifacts still need mapping review.`] : []),
+        ...(artifactCount > 0 && chunkCount === 0 ? ["Artifacts exist but no chunks are available."] : []),
+        ...(chunkCount > 0 && semanticCount < chunkCount ? ["Semantic processing is incomplete for this connector."] : []),
+        ...(chunkCount > 0 && embeddingCount < chunkCount ? ["Embedding processing is incomplete for this connector."] : []),
+        ...(gapSignalCount > 0 ? [`${gapSignalCount} generated gap signals reference this source family.`] : [])
+      ];
+      const health: SourceHealthRecord["health"] =
+        connector.lastStatus === "failed" || connector.state === "failed"
+          ? "failed"
+          : connector.lastStatus === "never-run"
+            ? "not-run"
+            : warnings.length > 0
+              ? "warning"
+              : "healthy";
+
+      return {
+        connectorId: connector.id,
+        label: connector.label,
+        sourceFamily: connector.sourceFamily,
+        state: connector.state,
+        enabled: connector.enabled,
+        health,
+        lastRunAt: connector.lastRunAt,
+        lastStatus: connector.lastStatus,
+        latestRun: latestRun
+          ? {
+              id: latestRun.id,
+              status: latestRun.status,
+              startedAt: latestRun.started_at.toISOString(),
+              finishedAt: latestRun.finished_at?.toISOString() ?? null,
+              discoveredCount: latestRun.discovered_count,
+              storedCount: latestRun.stored_count,
+              error: latestRun.error
+            }
+          : null,
+        artifactCount,
+        mappedCount,
+        needsReviewCount,
+        ignoredCount,
+        chunkCount,
+        semanticCount,
+        embeddingCount,
+        relationshipCount,
+        gapSignalCount,
+        readiness: {
+          ingestion: connector.lastStatus === "failed" ? "failed" : connector.lastStatus === "never-run" ? "not-run" : "ready",
+          mapping: artifactCount === 0 ? "empty" : needsReviewCount > 0 ? "needs-review" : "ready",
+          chunking: chunkCount > 0 ? "ready" : "empty",
+          semantics: semanticCount === 0 ? "empty" : semanticCount < chunkCount ? "partial" : "ready",
+          embeddings: embeddingCount === 0 ? "empty" : embeddingCount < chunkCount ? "partial" : "ready",
+          gaps: gapSignalCount > 0 ? "has-gaps" : "clear"
+        },
+        warnings
+      };
+    });
   }
 
   private async upsertQualitySignal(signal: KnowledgeQualitySignal) {

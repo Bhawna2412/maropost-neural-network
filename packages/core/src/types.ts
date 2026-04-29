@@ -448,6 +448,44 @@ export interface SourceCoverageRecord {
   coverageStatus: "not-pulled" | "pulled" | "chunked";
 }
 
+export interface SourceHealthRecord {
+  connectorId: string;
+  label: string;
+  sourceFamily: SourceFamily;
+  state: ConnectorConfigRecord["state"];
+  enabled: boolean;
+  health: "healthy" | "warning" | "failed" | "not-run";
+  lastRunAt: string | null;
+  lastStatus: ConnectorConfigRecord["lastStatus"];
+  latestRun: {
+    id: string;
+    status: IngestionRunRecord["status"];
+    startedAt: string;
+    finishedAt: string | null;
+    discoveredCount: number;
+    storedCount: number;
+    error: string | null;
+  } | null;
+  artifactCount: number;
+  mappedCount: number;
+  needsReviewCount: number;
+  ignoredCount: number;
+  chunkCount: number;
+  semanticCount: number;
+  embeddingCount: number;
+  relationshipCount: number;
+  gapSignalCount: number;
+  readiness: {
+    ingestion: "ready" | "not-run" | "failed";
+    mapping: "ready" | "needs-review" | "empty";
+    chunking: "ready" | "empty";
+    semantics: "ready" | "partial" | "empty";
+    embeddings: "ready" | "partial" | "empty";
+    gaps: "clear" | "has-gaps";
+  };
+  warnings: string[];
+}
+
 export interface ArtifactMappingResult {
   artifactId: string;
   productId: ProductId | null;
