@@ -61,6 +61,7 @@ const readJsonBody = async (request: import("node:http").IncomingMessage): Promi
   });
 
 const candidateStatuses = new Set(["candidate", "verified", "rejected"]);
+const truthConflictStatuses = new Set(["open", "acknowledged", "resolved", "dismissed"]);
 
 const reviewPayloadFromBody = (body: Record<string, unknown>) => {
   const status = typeof body.status === "string" ? body.status : "";
@@ -496,6 +497,23 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  const truthConflictStatusMatch = path.match(/^\/api\/truth\/conflicts\/([^/]+)\/status$/);
+  if (truthConflictStatusMatch && request.method === "PATCH") {
+    const body = await readJsonBody(request);
+    const status = textBodyValue(body, "status") as TruthConflictRecord["status"];
+    if (!truthConflictStatuses.has(status)) {
+      sendJson(response, 400, { error: "Expected status to be one of open, acknowledged, resolved, dismissed" });
+      return;
+    }
+    const conflict = await repository.updateTruthConflictStatus(decodeURIComponent(truthConflictStatusMatch[1]), {
+      status,
+      reviewedBy: textBodyValue(body, "reviewedBy") || "admin",
+      reviewNote: optionalTextBodyValue(body, "reviewNote")
+    });
+    sendJson(response, conflict ? 200 : 404, conflict ?? { error: "Truth conflict not found" });
+    return;
+  }
+
   if (path === "/api/endpoints" && request.method === "GET") {
     sendJson(response, 200, state.apiEndpointRegistry);
     return;
@@ -603,6 +621,11 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
 
   if (path === "/api/source-coverage" && request.method === "GET") {
     sendJson(response, 200, await repository.getSourceCoverage());
+    return;
+  }
+
+  if (path === "/api/source-coverage/blockers" && request.method === "GET") {
+    sendJson(response, 200, await repository.getSourceCoverageBlockers());
     return;
   }
 

@@ -611,6 +611,26 @@ export interface SourceCoverageRecord {
   coverageStatus: "not-pulled" | "pulled" | "chunked";
 }
 
+export interface SourceCoverageBlockerRecord {
+  productId: ProductId;
+  productLabel: string;
+  shellType: MaropostProduct["shellType"];
+  branchId: BranchId;
+  branchLabel: string;
+  sourceFamily: SourceFamily;
+  severity: "medium" | "high";
+  reason: string;
+  connectorCandidates: Array<{
+    connectorId: string;
+    label: string;
+    state: ConnectorConfigRecord["state"];
+    enabled: boolean;
+    lastRunAt: string | null;
+    lastStatus: ConnectorConfigRecord["lastStatus"];
+  }>;
+  recommendedAction: string;
+}
+
 export interface SourceHealthRecord {
   connectorId: string;
   label: string;

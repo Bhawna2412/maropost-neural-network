@@ -38,6 +38,7 @@ import type {
   OperationsSnapshotRecord,
   SearchResultRecord,
   SemanticProcessingRun,
+  SourceCoverageBlockerRecord,
   SourceCoverageRecord,
   SourceFamily,
   SourceHealthRecord,
@@ -1462,6 +1463,47 @@ export class KnowledgeRepository {
     );
   }
 
+  async getSourceCoverageBlockers(): Promise<SourceCoverageBlockerRecord[]> {
+    const coverage = await this.getSourceCoverage();
+    const connectors = await this.getConnectorConfigs();
+    const requiredBranches = new Set<BranchId>(["help-articles", "api-documentation", "release-notes"]);
+
+    return coverage
+      .filter((item) => item.visibilityStatus === "active" && item.coverageStatus === "not-pulled" && requiredBranches.has(item.branchId))
+      .map((item) => {
+        const connectorCandidates = connectors
+          .filter((connector) => connector.sourceFamily === item.sourceFamily)
+          .map((connector) => ({
+            connectorId: connector.id,
+            label: connector.label,
+            state: connector.state,
+            enabled: connector.enabled,
+            lastRunAt: connector.lastRunAt,
+            lastStatus: connector.lastStatus
+          }));
+        const enabledConnector = connectorCandidates.find((connector) => connector.enabled && connector.state === "enabled");
+        const draftConnector = connectorCandidates.find((connector) => connector.state === "draft");
+        const severity: SourceCoverageBlockerRecord["severity"] = item.branchId === "help-articles" ? "high" : "medium";
+        const recommendedAction = enabledConnector
+          ? `Run connector ${enabledConnector.connectorId} for ${item.productLabel} ${item.branchLabel}.`
+          : draftConnector
+            ? `Review and enable draft connector ${draftConnector.connectorId}, then run ingestion.`
+            : `Create or configure a ${item.sourceFamily} connector before ingestion.`;
+        return {
+          productId: item.productId,
+          productLabel: item.productLabel,
+          shellType: item.shellType,
+          branchId: item.branchId,
+          branchLabel: item.branchLabel,
+          sourceFamily: item.sourceFamily,
+          severity,
+          reason: `${item.productLabel} has no pulled ${item.branchLabel} coverage in the active product shell.`,
+          connectorCandidates,
+          recommendedAction
+        };
+      });
+  }
+
   async getSourceHealth(): Promise<SourceHealthRecord[]> {
     if (!this.pool) {
       return [];
@@ -2056,7 +2098,7 @@ export class KnowledgeRepository {
   }
 
   async getTruthConflicts(
-    filters: { productId?: ProductId | null; moduleId?: string | null; status?: TruthConflictRecord["status"] | null; limit?: number } = {}
+    filters: { id?: string | null; productId?: ProductId | null; moduleId?: string | null; status?: TruthConflictRecord["status"] | null; limit?: number } = {}
   ): Promise<TruthConflictRecord[]> {
     if (!this.pool) {
       return [];
@@ -2065,6 +2107,10 @@ export class KnowledgeRepository {
     await this.initialize();
     const conditions: string[] = [];
     const values: unknown[] = [];
+    if (filters.id) {
+      values.push(filters.id);
+      conditions.push(`id = $${values.length}`);
+    }
     if (filters.productId) {
       values.push(filters.productId);
       conditions.push(`product_id = $${values.length}`);
@@ -2118,6 +2164,41 @@ export class KnowledgeRepository {
       createdAt: row.created_at.toISOString(),
       updatedAt: row.updated_at.toISOString()
     }));
+  }
+
+  async updateTruthConflictStatus(
+    conflictId: string,
+    input: { status: TruthConflictRecord["status"]; reviewedBy: string; reviewNote: string | null }
+  ): Promise<TruthConflictRecord | null> {
+    if (!this.pool) {
+      return null;
+    }
+
+    await this.initialize();
+    const existing = await this.pool.query<{ metadata: Record<string, unknown> }>(
+      "select metadata from truth_conflicts where id = $1",
+      [conflictId]
+    );
+    if (!existing.rows[0]) {
+      return null;
+    }
+    const reviewedAt = new Date().toISOString();
+    const metadata = {
+      ...(existing.rows[0].metadata ?? {}),
+      review: {
+        status: input.status,
+        reviewedBy: input.reviewedBy,
+        reviewNote: input.reviewNote,
+        reviewedAt
+      }
+    };
+    await this.pool.query(
+      `update truth_conflicts
+       set status = $2, metadata = $3, updated_at = $4
+       where id = $1`,
+      [conflictId, input.status, JSON.stringify(metadata), reviewedAt]
+    );
+    return (await this.getTruthConflicts({ id: conflictId, limit: 1 }))[0] ?? null;
   }
 
   async processTruthGovernance(): Promise<TruthGovernanceRunRecord> {
