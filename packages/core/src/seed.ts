@@ -367,6 +367,19 @@ export const connectorConfigs: ConnectorConfigRecord[] = [
     lastStatus: "never-run"
   },
   {
+    id: "connector-galaxy-release-notes",
+    sourceFamily: "release-notes",
+    label: "Galaxy Release Notes",
+    baseUrl: "https://galaxy.maropost.com/api/v2",
+    authType: "bearer",
+    state: "enabled",
+    enabled: true,
+    productIds: products.map((product) => product.id),
+    schedule: "manual-first, daily-later",
+    lastRunAt: null,
+    lastStatus: "never-run"
+  },
+  {
     id: "connector-galaxy-product-ideas",
     sourceFamily: "product-ideas",
     label: "Galaxy Product Ideas",

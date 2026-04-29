@@ -218,6 +218,8 @@ const matchesSourceFamily = (record: unknown, sourceFamily: SourceFamily) => {
   }
   const text = recordSearchText(record);
   switch (sourceFamily) {
+    case "release-notes":
+      return /\b(release|releases|release notes|changelog|change log|version|versions)\b/.test(text) || /\/kb\/[^/\s]+-releases\b/.test(text);
     case "community":
       return /\b(discussion|discussions|question|forum|community)\b/.test(text) && !/\b(idea|ideas)\b/.test(text);
     case "product-ideas":
@@ -246,7 +248,7 @@ export class GalaxyClient {
     }
 
     const targets =
-      config.sourceFamily === "galaxy-help"
+      config.sourceFamily === "galaxy-help" || config.sourceFamily === "release-notes"
         ? [
             { path: "/categories", type: "category" as const },
             { path: "/knowledge-bases", type: "knowledge-base" as const },
@@ -260,12 +262,17 @@ export class GalaxyClient {
     for (const target of targets) {
       const payload = await this.fetchJson<GalaxyListResponse | unknown[]>(config.baseUrl, target.path);
       const records = listFromResponse(payload);
-      const discoveredRecords = target.type === "category" ? flattenCategoryRecords(records).filter((record) => matchesSourceFamily(record, config.sourceFamily)) : records;
+      const discoveredRecords =
+        target.type === "category"
+          ? flattenCategoryRecords(records).filter((record) => matchesSourceFamily(record, config.sourceFamily))
+          : config.sourceFamily === "release-notes"
+            ? records.filter((record) => matchesSourceFamily(record, config.sourceFamily))
+            : records;
       targetRecords.set(target.path, discoveredRecords);
     }
 
     const knowledgeBaseNavigations =
-      config.sourceFamily === "galaxy-help"
+      config.sourceFamily === "galaxy-help" || config.sourceFamily === "release-notes"
         ? await this.fetchKnowledgeBaseNavigations(config.baseUrl, targetRecords.get("/knowledge-bases") ?? [])
         : new Map<string, KnowledgeBaseNavigation>();
     const categoryRecords = targetRecords.get("/categories") ?? [];

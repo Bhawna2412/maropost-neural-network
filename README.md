@@ -17,7 +17,7 @@ This implementation adds:
 - API-backed bootstrap endpoint for the web app.
 - Optional Postgres persistence with schema initialization from `db/schema.sql`.
 - Galaxy connector foundation for categories, knowledge bases, and articles.
-- Source-specific Galaxy connectors for Help, Community, Product Ideas, Resources, Training, and API documentation.
+- Source-specific Galaxy connectors for Help, Release Notes, Community, Product Ideas, Resources, Training, and API documentation.
 - Managed ingestion orchestration for selected or enabled connectors, followed by mapping, chunking, semantics, embeddings, link graph, gap analysis, and truth governance.
 - Operations snapshot API for admin readiness, review backlog, source coverage blockers, and recommended next actions.
 - Coverage blocker and truth conflict status APIs for admin remediation workflows.
