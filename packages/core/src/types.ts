@@ -328,6 +328,30 @@ export interface SemanticProcessingRun {
   processorVersion: string;
 }
 
+export interface ChunkEmbeddingRecord {
+  id: string;
+  chunkId: string;
+  artifactId: string;
+  productId: ProductId | null;
+  moduleId: string | null;
+  branchId: BranchId | null;
+  provider: string;
+  model: string;
+  dimensions: number;
+  contentHash: string;
+  ontologySpine: OntologySpine;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EmbeddingProcessingRun {
+  chunksProcessed: number;
+  embeddingRecordsUpserted: number;
+  provider: string;
+  model: string;
+  dimensions: number;
+}
+
 export interface SearchResultRecord {
   chunk: KnowledgeChunkRecord;
   score: number;
@@ -349,6 +373,7 @@ export interface SearchResultRecord {
   scoreBreakdown?: {
     text: number;
     semantic: number;
+    embedding: number;
     ontology: number;
     confidence: number;
   };
@@ -388,9 +413,11 @@ export interface ProductAnswerRecord {
     products: ProductId[];
   };
   retrieval: {
-    mode: "hybrid-semantic-v1";
+    mode: "hybrid-semantic-v1" | "hybrid-semantic-embedding-v1";
     semanticProcessorVersion: string;
-    embeddingStatus: "not-configured";
+    embeddingStatus: "not-configured" | "available";
+    embeddingProvider: string | null;
+    embeddingModel: string | null;
     candidateCount: number;
   };
   generatedAt: string;

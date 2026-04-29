@@ -22,7 +22,9 @@ import type {
   ProductId,
   KnowledgeChunkRecord,
   ChunkingRun,
+  ChunkEmbeddingRecord,
   ChunkSemanticRecord,
+  EmbeddingProcessingRun,
   LinkGraphBuildRun,
   LinkRelationship,
   OntologySpine,
@@ -40,6 +42,15 @@ import type {
 } from "../../../packages/core/src/index.ts";
 import { buildCitedAnswer } from "./answerEngine.ts";
 import { buildChunksForArtifact } from "./chunker.ts";
+import {
+  buildLocalEmbedding,
+  buildLocalTextEmbedding,
+  EMBEDDING_DIMENSIONS,
+  EMBEDDING_MODEL,
+  EMBEDDING_PROVIDER,
+  embeddingContentHash,
+  embeddingRecordId
+} from "./embeddingProcessor.ts";
 import { analyzeSemanticText, buildSemanticRecord, SEMANTIC_PROCESSOR_VERSION } from "./semanticProcessor.ts";
 
 const { Pool } = pg;
@@ -164,7 +175,11 @@ type SemanticSearchRow = ChunkRow & {
   task_candidates: string[] | null;
   confidence: string | null;
   processor_version: string | null;
+  embedding: number[] | null;
 };
+
+const dotProduct = (left: number[], right: number[]) =>
+  left.reduce((sum, value, index) => sum + value * (right[index] ?? 0), 0);
 
 export interface KnowledgeState {
   galaxyRoot: string;
@@ -1114,6 +1129,135 @@ export class KnowledgeRepository {
     };
   }
 
+  async processChunkEmbeddings(): Promise<EmbeddingProcessingRun> {
+    if (!this.pool) {
+      return { chunksProcessed: 0, embeddingRecordsUpserted: 0, provider: EMBEDDING_PROVIDER, model: EMBEDDING_MODEL, dimensions: EMBEDDING_DIMENSIONS };
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<ChunkRow>(
+      `select id, artifact_id, product_id, module_id, branch_id, chunk_index, title, content, token_estimate,
+        evidence_id, source_url, ontology_path, ontology_spine, created_at
+       from artifact_chunks
+       order by created_at desc, title asc, chunk_index asc`
+    );
+    const chunks = await Promise.all(result.rows.map((row) => this.chunkFromRow(row)));
+    let embeddingRecordsUpserted = 0;
+    for (const chunk of chunks) {
+      await this.pool.query(
+        `insert into chunk_embeddings (
+          id, chunk_id, artifact_id, product_id, module_id, branch_id, provider, model, dimensions,
+          embedding, content_hash, ontology_spine, created_at, updated_at
+        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
+        on conflict (chunk_id, provider, model) do update set
+          artifact_id = excluded.artifact_id,
+          product_id = excluded.product_id,
+          module_id = excluded.module_id,
+          branch_id = excluded.branch_id,
+          dimensions = excluded.dimensions,
+          embedding = excluded.embedding,
+          content_hash = excluded.content_hash,
+          ontology_spine = excluded.ontology_spine,
+          updated_at = excluded.updated_at`,
+        [
+          embeddingRecordId(chunk.id),
+          chunk.id,
+          chunk.artifactId,
+          chunk.productId,
+          chunk.productId && chunk.moduleId ? `${chunk.productId}-${chunk.moduleId}` : null,
+          chunk.branchId,
+          EMBEDDING_PROVIDER,
+          EMBEDDING_MODEL,
+          EMBEDDING_DIMENSIONS,
+          JSON.stringify(buildLocalEmbedding(chunk)),
+          embeddingContentHash(chunk),
+          JSON.stringify(chunk.ontologySpine)
+        ]
+      );
+      embeddingRecordsUpserted += 1;
+    }
+
+    return { chunksProcessed: chunks.length, embeddingRecordsUpserted, provider: EMBEDDING_PROVIDER, model: EMBEDDING_MODEL, dimensions: EMBEDDING_DIMENSIONS };
+  }
+
+  async getEmbeddingCounts() {
+    if (!this.pool) {
+      return { total: 0, byProduct: {}, byBranch: {}, provider: EMBEDDING_PROVIDER, model: EMBEDDING_MODEL, dimensions: EMBEDDING_DIMENSIONS };
+    }
+
+    await this.initialize();
+    const total = await this.pool.query<{ count: string }>("select count(*) from chunk_embeddings where provider = $1 and model = $2", [EMBEDDING_PROVIDER, EMBEDDING_MODEL]);
+    const byProductRows = await this.pool.query<{ product_id: string | null; count: string }>(
+      "select coalesce(product_id, 'global') as product_id, count(*) from chunk_embeddings where provider = $1 and model = $2 group by coalesce(product_id, 'global')",
+      [EMBEDDING_PROVIDER, EMBEDDING_MODEL]
+    );
+    const byBranchRows = await this.pool.query<{ branch_id: string | null; count: string }>(
+      "select coalesce(branch_id, 'unassigned') as branch_id, count(*) from chunk_embeddings where provider = $1 and model = $2 group by coalesce(branch_id, 'unassigned')",
+      [EMBEDDING_PROVIDER, EMBEDDING_MODEL]
+    );
+    return {
+      total: Number(total.rows[0]?.count ?? 0),
+      byProduct: Object.fromEntries(byProductRows.rows.map((row) => [row.product_id ?? "global", Number(row.count)])),
+      byBranch: Object.fromEntries(byBranchRows.rows.map((row) => [row.branch_id ?? "unassigned", Number(row.count)])),
+      provider: EMBEDDING_PROVIDER,
+      model: EMBEDDING_MODEL,
+      dimensions: EMBEDDING_DIMENSIONS
+    };
+  }
+
+  async getChunkEmbeddings(filters: { productId?: ProductId | null; limit?: number } = {}): Promise<ChunkEmbeddingRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const conditions = ["provider = $1", "model = $2"];
+    const values: unknown[] = [EMBEDDING_PROVIDER, EMBEDDING_MODEL];
+    if (filters.productId) {
+      values.push(filters.productId);
+      conditions.push(`product_id = $${values.length}`);
+    }
+    values.push(Math.min(Math.max(filters.limit ?? 25, 1), 100));
+    const result = await this.pool.query<{
+      id: string;
+      chunk_id: string;
+      artifact_id: string;
+      product_id: ProductId | null;
+      module_id: string | null;
+      branch_id: ChunkEmbeddingRecord["branchId"];
+      provider: string;
+      model: string;
+      dimensions: number;
+      content_hash: string;
+      ontology_spine: unknown;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `select id, chunk_id, artifact_id, product_id, module_id, branch_id, provider, model, dimensions,
+        content_hash, ontology_spine, created_at, updated_at
+       from chunk_embeddings
+       where ${conditions.join(" and ")}
+       order by updated_at desc
+       limit $${values.length}`,
+      values
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      chunkId: row.chunk_id,
+      artifactId: row.artifact_id,
+      productId: row.product_id,
+      moduleId: row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id,
+      branchId: row.branch_id,
+      provider: row.provider,
+      model: row.model,
+      dimensions: row.dimensions,
+      contentHash: row.content_hash,
+      ontologySpine: spineFromValue(row.ontology_spine) ?? { root: "Maropost", product: null, branch: null, module: null, feature: null, task: null, folder: { path: [] }, article: null, section: null, chunk: null, evidence: null, path: ["Maropost"] },
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString()
+    }));
+  }
+
   async searchChunks(
     query: string,
     filters: { productId?: ProductId | null; branchId?: BranchId | null; role?: UserRole | null; limit?: number } = {}
@@ -1132,13 +1276,14 @@ export class KnowledgeRepository {
       .slice(0, 12);
     const querySemantics = analyzeSemanticText(query, filters.branchId ?? null);
     const queryRoles = filters.role ? [...new Set([...querySemantics.roles, filters.role])] : querySemantics.roles;
+    const queryEmbedding = buildLocalTextEmbedding(query);
 
     if (terms.length === 0 && querySemantics.topics.length === 0 && queryRoles.length === 0) {
       return [];
     }
 
     const conditions: string[] = [];
-    const values: unknown[] = [SEMANTIC_PROCESSOR_VERSION];
+    const values: unknown[] = [SEMANTIC_PROCESSOR_VERSION, EMBEDDING_PROVIDER, EMBEDDING_MODEL];
     if (filters.productId) {
       values.push(filters.productId);
       conditions.push(`c.product_id = $${values.length}`);
@@ -1152,9 +1297,11 @@ export class KnowledgeRepository {
       `select c.id, c.artifact_id, c.product_id, c.module_id, c.branch_id, c.chunk_index, c.title, c.content,
         c.token_estimate, c.evidence_id, c.source_url, c.ontology_path, c.ontology_spine, c.created_at,
         s.id as semantic_id, s.intents, s.topics, s.entities, s.roles, s.feature_candidates, s.task_candidates,
-        s.confidence, s.processor_version
+        s.confidence, s.processor_version,
+        e.embedding
        from artifact_chunks c
        left join chunk_semantics s on s.chunk_id = c.id and s.processor_version = $1
+       left join chunk_embeddings e on e.chunk_id = c.id and e.provider = $2 and e.model = $3
        ${where}
        order by c.created_at desc, c.title asc, c.chunk_index asc
        limit 2000`,
@@ -1191,11 +1338,12 @@ export class KnowledgeRepository {
           matchedEntities.length * 1.25 +
           candidateHits * 0.8;
         const relevanceHits = matchedTerms.length + matchedTopics.length + matchedIntents.length + matchedEntities.length + candidateHits;
+        const embeddingScore = row.embedding ? Math.max(0, dotProduct(queryEmbedding, row.embedding)) * 1.2 : 0;
         const ontologyScore = (filters.productId && chunk.productId === filters.productId ? 1 : 0) + (filters.branchId && chunk.branchId === filters.branchId ? 0.75 : 0);
         const confidenceScore = Number(row.confidence ?? 0) * 0.6;
         return {
           chunk,
-          score: Number((textScore + semanticScore + ontologyScore + confidenceScore).toFixed(4)),
+          score: Number((textScore + semanticScore + embeddingScore + ontologyScore + confidenceScore).toFixed(4)),
           matchedTerms,
           semantic: row.semantic_id
             ? {
@@ -1216,6 +1364,7 @@ export class KnowledgeRepository {
           scoreBreakdown: {
             text: Number(textScore.toFixed(4)),
             semantic: Number(semanticScore.toFixed(4)),
+            embedding: Number(embeddingScore.toFixed(4)),
             ontology: Number(ontologyScore.toFixed(4)),
             confidence: Number(confidenceScore.toFixed(4))
           },
@@ -1233,7 +1382,12 @@ export class KnowledgeRepository {
     filters: { productId?: ProductId | null; branchId?: BranchId | null; role?: UserRole | null; limit?: number } = {}
   ): Promise<ProductAnswerRecord> {
     const candidates = await this.searchChunks(query, { ...filters, limit: Math.max(filters.limit ?? 8, 8) });
-    return buildCitedAnswer(query, candidates, filters);
+    const embeddingCounts = await this.getEmbeddingCounts();
+    return buildCitedAnswer(query, candidates, filters, {
+      embeddingStatus: embeddingCounts.total > 0 ? "available" : "not-configured",
+      embeddingProvider: embeddingCounts.total > 0 ? embeddingCounts.provider : null,
+      embeddingModel: embeddingCounts.total > 0 ? embeddingCounts.model : null
+    });
   }
 
   async chunkMappedArtifacts(): Promise<ChunkingRun> {

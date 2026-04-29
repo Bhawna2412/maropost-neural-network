@@ -53,7 +53,12 @@ const unique = <T>(items: T[]) => [...new Set(items)];
 export const buildCitedAnswer = (
   query: string,
   results: SearchResultRecord[],
-  filters: { productId?: ProductId | null; branchId?: BranchId | null; role?: UserRole | null } = {}
+  filters: { productId?: ProductId | null; branchId?: BranchId | null; role?: UserRole | null } = {},
+  retrievalConfig: {
+    embeddingStatus: ProductAnswerRecord["retrieval"]["embeddingStatus"];
+    embeddingProvider: string | null;
+    embeddingModel: string | null;
+  } = { embeddingStatus: "not-configured", embeddingProvider: null, embeddingModel: null }
 ): ProductAnswerRecord => {
   const terms = query
     .toLowerCase()
@@ -77,9 +82,11 @@ export const buildCitedAnswer = (
       citations: [],
       evidenceSummary: { citationCount: 0, strongestTier: null, sourceBranches: [], products: [] },
       retrieval: {
-        mode: "hybrid-semantic-v1",
+        mode: retrievalConfig.embeddingStatus === "available" ? "hybrid-semantic-embedding-v1" : "hybrid-semantic-v1",
         semanticProcessorVersion: SEMANTIC_PROCESSOR_VERSION,
-        embeddingStatus: "not-configured",
+        embeddingStatus: retrievalConfig.embeddingStatus,
+        embeddingProvider: retrievalConfig.embeddingProvider,
+        embeddingModel: retrievalConfig.embeddingModel,
         candidateCount: 0
       },
       generatedAt
@@ -125,7 +132,9 @@ export const buildCitedAnswer = (
     ...(hasOnlySignals ? ["The current evidence is mostly community, ideas, resources, or other signal sources, not authoritative product proof."] : []),
     ...(!hasAuthoritative ? ["No tier-1 or tier-2 source was present in the top evidence set."] : []),
     ...(hasReleaseAndHelp ? ["Release-note and help-article evidence both appeared; content may need freshness review before publishing a definitive answer."] : []),
-    "Embedding/vector retrieval is not configured yet; this answer uses hybrid keyword and semantic-record ranking."
+    retrievalConfig.embeddingStatus === "available"
+      ? "Embedding records are available and used as a retrieval booster; cited answers still require text or semantic evidence matches."
+      : "Embedding/vector retrieval is not configured yet; this answer uses hybrid keyword and semantic-record ranking."
   ];
 
   const leadCitationIds = citations.slice(0, 3).map((citation) => `[${citation.id}]`).join(", ");
@@ -151,9 +160,11 @@ export const buildCitedAnswer = (
       products
     },
     retrieval: {
-      mode: "hybrid-semantic-v1",
+      mode: retrievalConfig.embeddingStatus === "available" ? "hybrid-semantic-embedding-v1" : "hybrid-semantic-v1",
       semanticProcessorVersion: SEMANTIC_PROCESSOR_VERSION,
-      embeddingStatus: "not-configured",
+      embeddingStatus: retrievalConfig.embeddingStatus,
+      embeddingProvider: retrievalConfig.embeddingProvider,
+      embeddingModel: retrievalConfig.embeddingModel,
       candidateCount: results.length
     },
     generatedAt
