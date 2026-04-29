@@ -160,6 +160,51 @@ create table if not exists uat_evidence_records (
   captured_at timestamptz not null
 );
 
+create table if not exists uat_target_configs (
+  id text primary key,
+  product_id text not null references products(id),
+  module_id text references product_modules(id),
+  label text not null,
+  base_url text not null,
+  environment text not null check (environment in ('uat', 'staging', 'demo', 'production-observation')),
+  auth_strategy text not null check (auth_strategy in ('manual-session', 'credential-ref', 'sso', 'public', 'unknown')),
+  credential_ref text,
+  crawl_scope jsonb not null default '{}'::jsonb,
+  status text not null default 'draft' check (status in ('draft', 'active', 'paused', 'archived')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists uat_journeys (
+  id text primary key,
+  target_id text not null references uat_target_configs(id) on delete cascade,
+  product_id text not null references products(id),
+  module_id text references product_modules(id),
+  feature text not null,
+  task text not null,
+  user_role text not null,
+  start_url text not null,
+  ui_path text not null,
+  expected_outcome text not null,
+  crawl_depth integer not null default 2,
+  status text not null default 'draft' check (status in ('draft', 'ready', 'paused', 'archived')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists uat_runs (
+  id text primary key,
+  target_id text not null references uat_target_configs(id),
+  journey_id text references uat_journeys(id) on delete set null,
+  status text not null check (status in ('queued', 'running', 'success', 'warning', 'failed', 'blocked')),
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  pages_visited integer not null default 0,
+  observations_created integer not null default 0,
+  error text,
+  metadata jsonb not null default '{}'::jsonb
+);
+
 create table if not exists knowledge_quality_signals (
   id text primary key,
   product_id text not null references products(id),
@@ -355,6 +400,9 @@ create index if not exists product_tasks_module_idx on product_tasks(module_id);
 create index if not exists product_tasks_feature_idx on product_tasks(feature_id);
 create index if not exists evidence_records_product_idx on evidence_records(product_id);
 create index if not exists evidence_records_source_family_idx on evidence_records(source_family);
+create index if not exists uat_targets_product_idx on uat_target_configs(product_id);
+create index if not exists uat_journeys_product_idx on uat_journeys(product_id);
+create index if not exists uat_runs_target_idx on uat_runs(target_id);
 create index if not exists quality_signals_product_idx on knowledge_quality_signals(product_id);
 create index if not exists quality_signals_type_idx on knowledge_quality_signals(signal_type);
 create index if not exists truth_assertions_product_idx on truth_assertions(product_id);

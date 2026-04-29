@@ -3,7 +3,18 @@ import { createServer } from "node:http";
 import { classifyArtifacts } from "./artifactMapper.ts";
 import { GalaxyClient } from "./galaxyClient.ts";
 import { KnowledgeRepository } from "./repository.ts";
-import type { BranchId, ProductId, SourceArtifactRecord, TruthAssertionRecord, TruthConflictRecord, UserRole } from "../../../packages/core/src/index.ts";
+import type {
+  BranchId,
+  ProductId,
+  SourceArtifactRecord,
+  TruthAssertionRecord,
+  TruthConflictRecord,
+  UatEvidenceRecord,
+  UatJourneyRecord,
+  UatRunRecord,
+  UatTargetConfigRecord,
+  UserRole
+} from "../../../packages/core/src/index.ts";
 
 const port = Number.parseInt(process.env.PORT ?? "4310", 10);
 const repository = new KnowledgeRepository();
@@ -58,6 +69,14 @@ const reviewPayloadFromBody = (body: Record<string, unknown>) => {
     reviewNote: typeof body.reviewNote === "string" && body.reviewNote.trim() ? body.reviewNote.trim() : null
   };
 };
+
+const textBodyValue = (body: Record<string, unknown>, key: string) => (typeof body[key] === "string" ? body[key].trim() : "");
+const optionalTextBodyValue = (body: Record<string, unknown>, key: string) => {
+  const value = textBodyValue(body, key);
+  return value ? value : null;
+};
+const generatedId = (prefix: string, label: string) =>
+  `${prefix}-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 42) || Date.now().toString(36)}`;
 
 const productSummary = async () => {
   const state = await repository.getState();
@@ -153,7 +172,124 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
   }
 
   if (path === "/api/evidence/uat" && request.method === "GET") {
-    sendJson(response, 200, state.uatEvidence);
+    sendJson(response, 200, await repository.getUatEvidence());
+    return;
+  }
+
+  if (path === "/api/uat/targets" && request.method === "GET") {
+    sendJson(response, 200, await repository.getUatTargets());
+    return;
+  }
+
+  if (path === "/api/uat/targets" && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const productId = textBodyValue(body, "productId") as ProductId;
+    const label = textBodyValue(body, "label");
+    const baseUrl = textBodyValue(body, "baseUrl");
+    if (!productId || !label || !baseUrl) {
+      sendJson(response, 400, { error: "Expected productId, label, and baseUrl" });
+      return;
+    }
+    const target = await repository.upsertUatTarget({
+      id: textBodyValue(body, "id") || generatedId("uat-target", `${productId}-${label}`),
+      productId,
+      moduleId: optionalTextBodyValue(body, "moduleId"),
+      label,
+      baseUrl,
+      environment: (textBodyValue(body, "environment") || "uat") as UatTargetConfigRecord["environment"],
+      authStrategy: (textBodyValue(body, "authStrategy") || "credential-ref") as UatTargetConfigRecord["authStrategy"],
+      credentialRef: optionalTextBodyValue(body, "credentialRef"),
+      crawlScope: body.crawlScope && typeof body.crawlScope === "object" && !Array.isArray(body.crawlScope) ? (body.crawlScope as Record<string, unknown>) : {},
+      status: (textBodyValue(body, "status") || "draft") as UatTargetConfigRecord["status"]
+    });
+    sendJson(response, 200, target);
+    return;
+  }
+
+  if (path === "/api/uat/journeys" && request.method === "GET") {
+    sendJson(response, 200, await repository.getUatJourneys());
+    return;
+  }
+
+  if (path === "/api/uat/journeys" && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const targetId = textBodyValue(body, "targetId");
+    const productId = textBodyValue(body, "productId") as ProductId;
+    const feature = textBodyValue(body, "feature");
+    const task = textBodyValue(body, "task");
+    const startUrl = textBodyValue(body, "startUrl");
+    if (!targetId || !productId || !feature || !task || !startUrl) {
+      sendJson(response, 400, { error: "Expected targetId, productId, feature, task, and startUrl" });
+      return;
+    }
+    const journey = await repository.upsertUatJourney({
+      id: textBodyValue(body, "id") || generatedId("uat-journey", `${productId}-${feature}-${task}`),
+      targetId,
+      productId,
+      moduleId: optionalTextBodyValue(body, "moduleId"),
+      feature,
+      task,
+      role: (textBodyValue(body, "role") || "admin") as UserRole,
+      startUrl,
+      uiPath: textBodyValue(body, "uiPath") || startUrl,
+      expectedOutcome: textBodyValue(body, "expectedOutcome") || "Observed behavior matches configured journey expectation.",
+      crawlDepth: Number.parseInt(textBodyValue(body, "crawlDepth") || "2", 10),
+      status: (textBodyValue(body, "status") || "draft") as UatJourneyRecord["status"]
+    });
+    sendJson(response, 200, journey);
+    return;
+  }
+
+  if (path === "/api/uat/runs" && request.method === "GET") {
+    sendJson(response, 200, await repository.getUatRuns());
+    return;
+  }
+
+  if (path === "/api/uat/runs" && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const targetId = textBodyValue(body, "targetId");
+    if (!targetId) {
+      sendJson(response, 400, { error: "Expected targetId" });
+      return;
+    }
+    const run: UatRunRecord = await repository.createUatRun({
+      targetId,
+      journeyId: optionalTextBodyValue(body, "journeyId"),
+      metadata: body.metadata && typeof body.metadata === "object" && !Array.isArray(body.metadata) ? (body.metadata as Record<string, unknown>) : { queuedBy: "admin" }
+    });
+    sendJson(response, 200, run);
+    return;
+  }
+
+  if (path === "/api/uat/observations" && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const productId = textBodyValue(body, "productId") as ProductId;
+    const moduleId = textBodyValue(body, "moduleId");
+    const feature = textBodyValue(body, "feature");
+    const task = textBodyValue(body, "task");
+    if (!productId || !moduleId || !feature || !task) {
+      sendJson(response, 400, { error: "Expected productId, moduleId, feature, and task" });
+      return;
+    }
+    const observation = await repository.createUatObservation({
+      id: textBodyValue(body, "id") || generatedId("uat", `${productId}-${moduleId}-${feature}-${task}-${Date.now()}`),
+      productId,
+      moduleId,
+      feature,
+      task,
+      role: (textBodyValue(body, "role") || "admin") as UserRole,
+      uiPath: textBodyValue(body, "uiPath") || "Unspecified",
+      environment: (textBodyValue(body, "environment") || "uat") as UatEvidenceRecord["environment"],
+      buildVersion: textBodyValue(body, "buildVersion") || "unknown",
+      observedBehavior: textBodyValue(body, "observedBehavior") || "Observation captured without detailed notes.",
+      expectedBehavior: textBodyValue(body, "expectedBehavior") || "Expected behavior not specified.",
+      result: (textBodyValue(body, "result") || "unknown") as UatEvidenceRecord["result"],
+      reviewStatus: (textBodyValue(body, "reviewStatus") || "unreviewed") as UatEvidenceRecord["reviewStatus"],
+      freshness: (textBodyValue(body, "freshness") || "unknown") as UatEvidenceRecord["freshness"],
+      sourceUrl: optionalTextBodyValue(body, "sourceUrl"),
+      runId: optionalTextBodyValue(body, "runId")
+    });
+    sendJson(response, observation ? 200 : 500, observation ?? { error: "Failed to save UAT observation" });
     return;
   }
 

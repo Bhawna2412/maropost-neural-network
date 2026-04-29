@@ -162,6 +162,51 @@ export interface UatEvidenceRecord {
   capturedAt: string;
 }
 
+export interface UatTargetConfigRecord {
+  id: string;
+  productId: ProductId;
+  moduleId: string | null;
+  label: string;
+  baseUrl: string;
+  environment: UatEvidenceRecord["environment"];
+  authStrategy: "manual-session" | "credential-ref" | "sso" | "public" | "unknown";
+  credentialRef: string | null;
+  crawlScope: Record<string, unknown>;
+  status: "draft" | "active" | "paused" | "archived";
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UatJourneyRecord {
+  id: string;
+  targetId: string;
+  productId: ProductId;
+  moduleId: string | null;
+  feature: string;
+  task: string;
+  role: UserRole;
+  startUrl: string;
+  uiPath: string;
+  expectedOutcome: string;
+  crawlDepth: number;
+  status: "draft" | "ready" | "paused" | "archived";
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UatRunRecord {
+  id: string;
+  targetId: string;
+  journeyId: string | null;
+  status: "queued" | "running" | "success" | "warning" | "failed" | "blocked";
+  startedAt: string;
+  finishedAt: string | null;
+  pagesVisited: number;
+  observationsCreated: number;
+  error: string | null;
+  metadata: Record<string, unknown>;
+}
+
 export interface ManagedConfigRecord {
   id: string;
   area:

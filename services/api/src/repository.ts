@@ -46,6 +46,9 @@ import type {
   TruthAssertionRecord,
   TruthConflictRecord,
   TruthGovernanceRunRecord,
+  UatJourneyRecord,
+  UatRunRecord,
+  UatTargetConfigRecord,
   BranchId,
   UserRole,
   UatEvidenceRecord
@@ -313,7 +316,7 @@ export class KnowledgeRepository {
     return {
       galaxyRoot,
       products: await this.getProducts(),
-      uatEvidence,
+      uatEvidence: await this.getUatEvidence(),
       qualitySignals: await this.getQualitySignals(),
       apiEndpointRegistry,
       managedConfigs,
@@ -523,6 +526,348 @@ export class KnowledgeRepository {
       lastRunAt: row.last_run_at?.toISOString() ?? null,
       lastStatus: row.last_status
     }));
+  }
+
+  async getUatEvidence(): Promise<UatEvidenceRecord[]> {
+    if (!this.pool) {
+      return uatEvidence;
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<{
+      id: string;
+      product_id: ProductId;
+      module_id: string | null;
+      feature: string;
+      task: string;
+      user_role: UserRole;
+      ui_path: string;
+      environment: UatEvidenceRecord["environment"];
+      build_version: string;
+      observed_behavior: string;
+      expected_behavior: string;
+      result: UatEvidenceRecord["result"];
+      review_status: UatEvidenceRecord["reviewStatus"];
+      freshness: UatEvidenceRecord["freshness"];
+      captured_at: Date;
+    }>(
+      `select e.id, e.product_id, e.module_id, u.feature, u.task, u.user_role, u.ui_path, u.environment,
+        u.build_version, u.observed_behavior, u.expected_behavior, u.result, u.review_status, e.freshness, u.captured_at
+       from uat_evidence_records u
+       join evidence_records e on e.id = u.id
+       order by u.captured_at desc`
+    );
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      productId: row.product_id,
+      moduleId: row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : "unknown",
+      feature: row.feature,
+      task: row.task,
+      role: row.user_role,
+      uiPath: row.ui_path,
+      environment: row.environment,
+      buildVersion: row.build_version,
+      observedBehavior: row.observed_behavior,
+      expectedBehavior: row.expected_behavior,
+      result: row.result,
+      reviewStatus: row.review_status,
+      freshness: row.freshness,
+      evidenceTier: "tier-5",
+      capturedAt: row.captured_at.toISOString()
+    }));
+  }
+
+  async getUatTargets(): Promise<UatTargetConfigRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<{
+      id: string;
+      product_id: ProductId;
+      module_id: string | null;
+      label: string;
+      base_url: string;
+      environment: UatTargetConfigRecord["environment"];
+      auth_strategy: UatTargetConfigRecord["authStrategy"];
+      credential_ref: string | null;
+      crawl_scope: Record<string, unknown>;
+      status: UatTargetConfigRecord["status"];
+      created_at: Date;
+      updated_at: Date;
+    }>("select id, product_id, module_id, label, base_url, environment, auth_strategy, credential_ref, crawl_scope, status, created_at, updated_at from uat_target_configs order by updated_at desc");
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      productId: row.product_id,
+      moduleId: row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null,
+      label: row.label,
+      baseUrl: row.base_url,
+      environment: row.environment,
+      authStrategy: row.auth_strategy,
+      credentialRef: row.credential_ref,
+      crawlScope: row.crawl_scope,
+      status: row.status,
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString()
+    }));
+  }
+
+  async upsertUatTarget(input: Omit<UatTargetConfigRecord, "createdAt" | "updatedAt">): Promise<UatTargetConfigRecord> {
+    if (!this.pool) {
+      throw new Error("Postgres storage is required for UAT target configuration.");
+    }
+
+    await this.initialize();
+    await this.pool.query(
+      `insert into uat_target_configs (
+        id, product_id, module_id, label, base_url, environment, auth_strategy, credential_ref, crawl_scope, status, created_at, updated_at
+      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(), now())
+      on conflict (id) do update set product_id = excluded.product_id, module_id = excluded.module_id,
+      label = excluded.label, base_url = excluded.base_url, environment = excluded.environment,
+      auth_strategy = excluded.auth_strategy, credential_ref = excluded.credential_ref,
+      crawl_scope = excluded.crawl_scope, status = excluded.status, updated_at = now()`,
+      [
+        input.id,
+        input.productId,
+        input.moduleId ? `${input.productId}-${input.moduleId}` : null,
+        input.label,
+        input.baseUrl,
+        input.environment,
+        input.authStrategy,
+        input.credentialRef,
+        JSON.stringify(input.crawlScope),
+        input.status
+      ]
+    );
+    const target = (await this.getUatTargets()).find((item) => item.id === input.id);
+    if (!target) {
+      throw new Error("Failed to read saved UAT target.");
+    }
+    return target;
+  }
+
+  async getUatJourneys(): Promise<UatJourneyRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<{
+      id: string;
+      target_id: string;
+      product_id: ProductId;
+      module_id: string | null;
+      feature: string;
+      task: string;
+      user_role: UserRole;
+      start_url: string;
+      ui_path: string;
+      expected_outcome: string;
+      crawl_depth: number;
+      status: UatJourneyRecord["status"];
+      created_at: Date;
+      updated_at: Date;
+    }>("select id, target_id, product_id, module_id, feature, task, user_role, start_url, ui_path, expected_outcome, crawl_depth, status, created_at, updated_at from uat_journeys order by updated_at desc");
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      targetId: row.target_id,
+      productId: row.product_id,
+      moduleId: row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null,
+      feature: row.feature,
+      task: row.task,
+      role: row.user_role,
+      startUrl: row.start_url,
+      uiPath: row.ui_path,
+      expectedOutcome: row.expected_outcome,
+      crawlDepth: row.crawl_depth,
+      status: row.status,
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString()
+    }));
+  }
+
+  async upsertUatJourney(input: Omit<UatJourneyRecord, "createdAt" | "updatedAt">): Promise<UatJourneyRecord> {
+    if (!this.pool) {
+      throw new Error("Postgres storage is required for UAT journey configuration.");
+    }
+
+    await this.initialize();
+    await this.pool.query(
+      `insert into uat_journeys (
+        id, target_id, product_id, module_id, feature, task, user_role, start_url, ui_path,
+        expected_outcome, crawl_depth, status, created_at, updated_at
+      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
+      on conflict (id) do update set target_id = excluded.target_id, product_id = excluded.product_id,
+      module_id = excluded.module_id, feature = excluded.feature, task = excluded.task,
+      user_role = excluded.user_role, start_url = excluded.start_url, ui_path = excluded.ui_path,
+      expected_outcome = excluded.expected_outcome, crawl_depth = excluded.crawl_depth,
+      status = excluded.status, updated_at = now()`,
+      [
+        input.id,
+        input.targetId,
+        input.productId,
+        input.moduleId ? `${input.productId}-${input.moduleId}` : null,
+        input.feature,
+        input.task,
+        input.role,
+        input.startUrl,
+        input.uiPath,
+        input.expectedOutcome,
+        input.crawlDepth,
+        input.status
+      ]
+    );
+    const journey = (await this.getUatJourneys()).find((item) => item.id === input.id);
+    if (!journey) {
+      throw new Error("Failed to read saved UAT journey.");
+    }
+    return journey;
+  }
+
+  async getUatRuns(): Promise<UatRunRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<{
+      id: string;
+      target_id: string;
+      journey_id: string | null;
+      status: UatRunRecord["status"];
+      started_at: Date;
+      finished_at: Date | null;
+      pages_visited: number;
+      observations_created: number;
+      error: string | null;
+      metadata: Record<string, unknown>;
+    }>("select id, target_id, journey_id, status, started_at, finished_at, pages_visited, observations_created, error, metadata from uat_runs order by started_at desc limit 100");
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      targetId: row.target_id,
+      journeyId: row.journey_id,
+      status: row.status,
+      startedAt: row.started_at.toISOString(),
+      finishedAt: row.finished_at?.toISOString() ?? null,
+      pagesVisited: row.pages_visited,
+      observationsCreated: row.observations_created,
+      error: row.error,
+      metadata: row.metadata
+    }));
+  }
+
+  async createUatRun(input: { targetId: string; journeyId?: string | null; metadata?: Record<string, unknown> }): Promise<UatRunRecord> {
+    if (!this.pool) {
+      throw new Error("Postgres storage is required for UAT runs.");
+    }
+
+    await this.initialize();
+    const id = stableId("uat-run", `${input.targetId}:${input.journeyId ?? "target"}:${Date.now()}`);
+    await this.pool.query(
+      `insert into uat_runs (id, target_id, journey_id, status, started_at, metadata)
+       values ($1, $2, $3, 'queued', now(), $4)`,
+      [id, input.targetId, input.journeyId ?? null, JSON.stringify(input.metadata ?? { queuedBy: "admin" })]
+    );
+    const run = (await this.getUatRuns()).find((item) => item.id === id);
+    if (!run) {
+      throw new Error("Failed to read queued UAT run.");
+    }
+    return run;
+  }
+
+  async createUatObservation(
+    input: Omit<UatEvidenceRecord, "evidenceTier" | "capturedAt"> & { capturedAt?: string; sourceUrl?: string | null; runId?: string | null },
+    skipInitialize = false
+  ) {
+    if (!this.pool) {
+      throw new Error("Postgres storage is required for UAT observations.");
+    }
+
+    if (!skipInitialize) {
+      await this.initialize();
+    }
+    const capturedAt = input.capturedAt ?? new Date().toISOString();
+    await this.pool.query(
+      `insert into evidence_records (
+        id, evidence_type, source_family, evidence_tier, product_id, module_id, source_url, title, summary,
+        freshness, confidence, metadata, created_at
+      ) values ($1, 'uat-observation', 'uat-observation', 'tier-5', $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      on conflict (id) do update set product_id = excluded.product_id, module_id = excluded.module_id,
+      source_url = excluded.source_url, title = excluded.title, summary = excluded.summary,
+      freshness = excluded.freshness, confidence = excluded.confidence, metadata = excluded.metadata`,
+      [
+        input.id,
+        input.productId,
+        input.moduleId ? `${input.productId}-${input.moduleId}` : null,
+        input.sourceUrl ?? null,
+        `${input.feature}: ${input.task}`,
+        input.observedBehavior,
+        input.freshness,
+        input.result === "pass" ? 0.88 : input.result === "unknown" ? 0.55 : 0.72,
+        JSON.stringify({
+          runId: input.runId ?? null,
+          uiPath: input.uiPath,
+          role: input.role,
+          expectedBehavior: input.expectedBehavior
+        }),
+        capturedAt
+      ]
+    );
+    await this.pool.query(
+      `insert into uat_evidence_records (
+        id, feature, task, user_role, ui_path, environment, build_version, observed_behavior,
+        expected_behavior, result, review_status, captured_at
+      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      on conflict (id) do update set feature = excluded.feature, task = excluded.task,
+      user_role = excluded.user_role, ui_path = excluded.ui_path, environment = excluded.environment,
+      build_version = excluded.build_version, observed_behavior = excluded.observed_behavior,
+      expected_behavior = excluded.expected_behavior, result = excluded.result,
+      review_status = excluded.review_status, captured_at = excluded.captured_at`,
+      [
+        input.id,
+        input.feature,
+        input.task,
+        input.role,
+        input.uiPath,
+        input.environment,
+        input.buildVersion,
+        input.observedBehavior,
+        input.expectedBehavior,
+        input.result,
+        input.reviewStatus,
+        capturedAt
+      ]
+    );
+    if (input.runId) {
+      await this.pool.query("update uat_runs set observations_created = observations_created + 1 where id = $1", [input.runId]);
+    }
+    await this.materializeUatObservation(input.id, input.productId, input.moduleId, input.feature, input.task);
+    if (skipInitialize) {
+      return {
+        id: input.id,
+        productId: input.productId,
+        moduleId: input.moduleId,
+        feature: input.feature,
+        task: input.task,
+        role: input.role,
+        uiPath: input.uiPath,
+        environment: input.environment,
+        buildVersion: input.buildVersion,
+        observedBehavior: input.observedBehavior,
+        expectedBehavior: input.expectedBehavior,
+        result: input.result,
+        reviewStatus: input.reviewStatus,
+        freshness: input.freshness,
+        evidenceTier: "tier-5",
+        capturedAt
+      } satisfies UatEvidenceRecord;
+    }
+    return (await this.getUatEvidence()).find((item) => item.id === input.id) ?? null;
   }
 
   async getQualitySignals(): Promise<KnowledgeQualitySignal[]> {
@@ -1383,7 +1728,7 @@ export class KnowledgeRepository {
     }
 
     const uatByScope = new Map<string, UatEvidenceRecord[]>();
-    for (const item of uatEvidence) {
+    for (const item of await this.getUatEvidence()) {
       const key = `${item.productId}:${item.moduleId}`;
       uatByScope.set(key, [...(uatByScope.get(key) ?? []), item]);
     }
@@ -1676,6 +2021,28 @@ export class KnowledgeRepository {
     });
     const parentNodeId = moduleId ? `product-${productId}-module-${moduleId}` : `product-${productId}`;
     await this.upsertRelationship(parentNodeId, truthNodeId, "contains", "admin", confidence);
+  }
+
+  private async materializeUatObservation(id: string, productId: ProductId, moduleId: string | null, feature: string, task: string) {
+    if (!this.pool) {
+      return;
+    }
+
+    await this.ensureProductGraphNode(productId);
+    if (moduleId) {
+      await this.ensureModuleGraphNode(productId, moduleId);
+    }
+    const evidenceNodeId = `evidence-${id}`;
+    await this.upsertKnowledgeNode(evidenceNodeId, "evidence", `${feature}: ${task}`, productId, {
+      evidenceId: id,
+      sourceFamily: "uat-observation",
+      evidenceTier: "tier-5",
+      moduleId,
+      feature,
+      task
+    });
+    const parentNodeId = moduleId ? `product-${productId}-module-${moduleId}` : `product-${productId}`;
+    await this.upsertRelationship(evidenceNodeId, parentNodeId, "uat_evidence_for", "admin", 0.88);
   }
 
   async getProductKnowledge(productId: ProductId) {
@@ -3513,6 +3880,14 @@ export class KnowledgeRepository {
           config.lastStatus
         ]
       );
+    }
+
+    for (const item of uatEvidence) {
+      await this.createUatObservation({
+        ...item,
+        sourceUrl: null,
+        runId: null
+      }, true);
     }
 
     for (const signal of qualitySignals) {
