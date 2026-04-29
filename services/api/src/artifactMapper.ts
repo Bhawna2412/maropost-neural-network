@@ -462,6 +462,20 @@ const classifyOne = (artifact: SourceArtifactRecord): ArtifactMappingResult => {
   if (artifact.sourceFamily === "api-docs" || artifact.artifactType === "api-response") {
     const raw = rawObject(artifact);
     const group = typeof raw.group === "string" ? raw.group : "Endpoint Registry";
+    const scopedProductId = typeof raw.productId === "string" ? (raw.productId as ProductId) : artifact.productId;
+    const scopedProduct = scopedProductId ? products.find((product) => product.id === scopedProductId) : null;
+    if (scopedProduct) {
+      return result(artifact, {
+        productId: scopedProduct.id,
+        moduleId: null,
+        branchId: "api-documentation",
+        mappingScope: "product",
+        mappingStatus: "mapped",
+        mappingConfidence: 0.78,
+        ontologyPath: ["Maropost", scopedProduct.label, "api-documentation", group, artifact.title],
+        rationale: "Mapped to product API Documentation branch from product-scoped Vanilla API v2 evidence copy."
+      });
+    }
     return result(artifact, {
       productId: null,
       moduleId: null,

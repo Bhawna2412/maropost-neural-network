@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { apiEndpointRegistry } from "../../../packages/core/src/index.ts";
-import type { BranchId, ConnectorConfigRecord, OntologySpine, SourceArtifactRecord, SourceFamily } from "../../../packages/core/src/index.ts";
+import { apiEndpointRegistry, products } from "../../../packages/core/src/index.ts";
+import type { BranchId, ConnectorConfigRecord, OntologySpine, ProductId, SourceArtifactRecord, SourceFamily } from "../../../packages/core/src/index.ts";
 
 interface GalaxyListResponse {
   data?: unknown[];
@@ -74,13 +74,15 @@ const initialSpine = (artifact: {
   id: string;
   title: string;
   sourceUrl: string;
-  productId: null;
+  productId: ProductId | null;
   branchId: BranchId | null;
   moduleId: null;
   ontologyPath: string[];
 }): OntologySpine => ({
   root: "Maropost",
-  product: null,
+  product: artifact.productId
+    ? { id: artifact.productId, label: products.find((product) => product.id === artifact.productId)?.label ?? artifact.productId }
+    : null,
   branch: artifact.branchId ? { id: artifact.branchId, label: artifact.branchId } : null,
   module: null,
   feature: null,
@@ -333,48 +335,58 @@ export class GalaxyClient {
 
   private discoverApiDocs(config: ConnectorConfigRecord): SourceArtifactRecord[] {
     const discoveredAt = new Date().toISOString();
-    return apiEndpointRegistry.map((endpoint) => {
-      const sourceUrl = `${config.baseUrl.replace(/\/$/, "")}${endpoint.path}`;
-      const title = `${endpoint.method} ${endpoint.path}`;
-      const id = artifactId(config.id, "api-response", sourceUrl);
-      const ontologyPath = ["Maropost", "API Documentation", endpoint.group, title];
-      const raw = {
-        ...endpoint,
-        name: title,
-        url: sourceUrl,
-        body: [
-          `${endpoint.method} ${endpoint.path}`,
-          `Group: ${endpoint.group}`,
-          `Purpose: ${endpoint.purpose}`,
-          `Authentication: ${endpoint.auth}`,
-          `Owner: ${endpoint.owner}`,
-          "This endpoint record is part of the Vanilla API v2 source contract used by Maropost Neural Network for ingestion, governance, and developer intelligence."
-        ].join("\n\n")
-      };
-      const hash = contentHash({ title, sourceUrl, artifactType: "api-response", raw });
-      return {
-        id,
-        connectorId: config.id,
-        sourceFamily: config.sourceFamily,
-        productId: null,
-        moduleId: null,
-        branchId: "api-documentation",
-        mappingScope: "global",
-        mappingStatus: "unmapped",
-        mappingConfidence: null,
-        mappingRationale: null,
-        ontologyPath,
-        sourceUrl,
-        title,
-        artifactType: "api-response",
-        raw,
-        contentHash: hash,
-        artifactVersion: 1,
-        contentChangedAt: discoveredAt,
-        ontologySpine: initialSpine({ id, title, sourceUrl, productId: null, branchId: "api-documentation", moduleId: null, ontologyPath }),
-        discoveredAt,
-        lastFetchedAt: discoveredAt
-      };
+    const productIds = config.productIds.length > 0 ? config.productIds : products.map((product) => product.id);
+    return productIds.flatMap((productId) => {
+      const product = products.find((item) => item.id === productId);
+      return apiEndpointRegistry.map((endpoint) => {
+        const canonicalUrl = `${config.baseUrl.replace(/\/$/, "")}${endpoint.path}`;
+        const sourceUrl = `${canonicalUrl}#product=${encodeURIComponent(productId)}`;
+        const title = `${product?.label ?? productId} ${endpoint.method} ${endpoint.path}`;
+        const id = artifactId(config.id, "api-response", sourceUrl);
+        const ontologyPath = ["Maropost", product?.label ?? productId, "API Documentation", endpoint.group, title];
+        const raw = {
+          ...endpoint,
+          name: title,
+          url: sourceUrl,
+          canonicalUrl,
+          productId,
+          productLabel: product?.label ?? productId,
+          apiScope: "product-scoped-copy-of-global-api-contract",
+          body: [
+            `${endpoint.method} ${endpoint.path}`,
+            `Product scope: ${product?.label ?? productId}`,
+            `Group: ${endpoint.group}`,
+            `Purpose: ${endpoint.purpose}`,
+            `Authentication: ${endpoint.auth}`,
+            `Owner: ${endpoint.owner}`,
+            "This endpoint record is a product-scoped evidence copy of the Vanilla API v2 source contract used by Maropost Neural Network for ingestion, governance, and developer intelligence."
+          ].join("\n\n")
+        };
+        const hash = contentHash({ title, sourceUrl, artifactType: "api-response", raw });
+        return {
+          id,
+          connectorId: config.id,
+          sourceFamily: config.sourceFamily,
+          productId,
+          moduleId: null,
+          branchId: "api-documentation",
+          mappingScope: "product",
+          mappingStatus: "unmapped",
+          mappingConfidence: null,
+          mappingRationale: null,
+          ontologyPath,
+          sourceUrl,
+          title,
+          artifactType: "api-response",
+          raw,
+          contentHash: hash,
+          artifactVersion: 1,
+          contentChangedAt: discoveredAt,
+          ontologySpine: initialSpine({ id, title, sourceUrl, productId, branchId: "api-documentation", moduleId: null, ontologyPath }),
+          discoveredAt,
+          lastFetchedAt: discoveredAt
+        };
+      });
     });
   }
 
