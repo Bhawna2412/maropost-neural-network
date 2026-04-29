@@ -7,6 +7,7 @@ import type {
   ArtifactMappingResult,
   BranchId,
   ConnectorConfigRecord,
+  IngestionPipelinePlanRecord,
   ManagedConfigRecord,
   MaropostProduct,
   ProductId,
@@ -223,6 +224,73 @@ const connectorSelectionFromBody = (connectors: ConnectorConfigRecord[], body: R
     return connector.state === "enabled" || includeDraft || includePaused;
   });
   return { selected, connectorIds, sourceFamilies };
+};
+
+const pipelineStages: IngestionPipelinePlanRecord["downstreamStages"] = [
+  { id: "classify", label: "Classification", purpose: "Apply ontology mapping rules to raw source artifacts." },
+  { id: "chunk", label: "Chunking", purpose: "Create evidence-backed chunks from mapped artifacts." },
+  { id: "semantics", label: "Semantic Processing", purpose: "Extract intents, topics, entities, roles, features, and tasks." },
+  { id: "feature-task-candidates", label: "Feature/Task Candidates", purpose: "Promote semantic signals into reviewable feature and task records." },
+  { id: "embeddings", label: "Embeddings", purpose: "Prepare chunks for hybrid semantic retrieval." },
+  { id: "link-graph", label: "Link Graph", purpose: "Materialize canonical, related, cross-product, and source relationships." },
+  { id: "gap-analysis", label: "Gap Analysis", purpose: "Generate coverage, freshness, weak-evidence, and mapping review signals." },
+  { id: "truth-governance", label: "Truth Governance", purpose: "Create truth assertions and conflicts from evidence and gap signals." }
+];
+
+const buildIngestionPipelinePlan = (connectors: ConnectorConfigRecord[], body: Record<string, unknown>): IngestionPipelinePlanRecord => {
+  const { selected, connectorIds, sourceFamilies } = connectorSelectionFromBody(connectors, body);
+  const selectedIds = new Set(selected.map((connector) => connector.id));
+  const skippedConnectors = connectors
+    .filter((connector) => !selectedIds.has(connector.id))
+    .map((connector) => {
+      const reason =
+        connectorIds.length > 0 && !connectorIds.includes(connector.id)
+          ? "Connector was not requested by connectorIds."
+          : sourceFamilies.length > 0 && !sourceFamilies.includes(connector.sourceFamily)
+            ? "Connector source family was not requested."
+            : !connector.enabled
+              ? "Connector is disabled."
+              : connector.state === "draft"
+                ? "Connector is still draft."
+                : connector.state === "paused"
+                  ? "Connector is paused."
+                  : connector.state === "failed"
+                    ? "Connector is marked failed."
+                    : "Connector was not selected.";
+      return {
+        connectorId: connector.id,
+        label: connector.label,
+        sourceFamily: connector.sourceFamily,
+        reason
+      };
+    });
+  const warnings = [
+    ...(selected.length === 0 ? ["No connectors selected."] : []),
+    ...selected.filter((connector) => connector.lastStatus === "failed").map((connector) => `${connector.label} last failed and should be reviewed before running.`),
+    ...selected.filter((connector) => connector.state !== "enabled").map((connector) => `${connector.label} is ${connector.state}.`),
+    ...selected.filter((connector) => connector.productIds.length === 0).map((connector) => `${connector.label} has no configured product scope.`)
+  ];
+  return {
+    generatedAt: new Date().toISOString(),
+    selectedCount: selected.length,
+    selectedConnectors: selected.map((connector) => ({
+      connectorId: connector.id,
+      label: connector.label,
+      sourceFamily: connector.sourceFamily,
+      state: connector.state,
+      enabled: connector.enabled,
+      productIds: connector.productIds,
+      lastRunAt: connector.lastRunAt,
+      lastStatus: connector.lastStatus
+    })),
+    skippedConnectors,
+    downstreamStages: pipelineStages,
+    warnings,
+    nextAction:
+      selected.length === 0
+        ? "Select at least one enabled connector before running ingestion."
+        : "POST the same selection to /api/ingestion/pipeline to execute discovery and downstream processing."
+  };
 };
 
 const handleRequest = async (request: import("node:http").IncomingMessage, response: import("node:http").ServerResponse) => {
@@ -937,6 +1005,11 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       discovery,
       pipeline: await runPostIngestionPipeline()
     });
+    return;
+  }
+
+  if (path === "/api/ingestion/plan" && request.method === "POST") {
+    sendJson(response, 200, buildIngestionPipelinePlan(await repository.getConnectorConfigs(), await readJsonBody(request)));
     return;
   }
 

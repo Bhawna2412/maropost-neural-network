@@ -22,6 +22,7 @@ This implementation adds:
 - Operations snapshot API for admin readiness, review backlog, source coverage blockers, and recommended next actions.
 - Coverage blocker and truth conflict status APIs for admin remediation workflows.
 - Product-scoped API documentation evidence so global API contracts can satisfy product API branch coverage with lineage preserved.
+- Ingestion pipeline planning API for dry-run connector selection and downstream processing preview.
 - Docker Compose Postgres for local development.
 
 ## Run Locally

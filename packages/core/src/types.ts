@@ -726,6 +726,34 @@ export interface OperationsSnapshotRecord {
   nextRecommendedActions: string[];
 }
 
+export interface IngestionPipelinePlanRecord {
+  generatedAt: string;
+  selectedCount: number;
+  selectedConnectors: Array<{
+    connectorId: string;
+    label: string;
+    sourceFamily: SourceFamily;
+    state: ConnectorConfigRecord["state"];
+    enabled: boolean;
+    productIds: ProductId[];
+    lastRunAt: string | null;
+    lastStatus: ConnectorConfigRecord["lastStatus"];
+  }>;
+  skippedConnectors: Array<{
+    connectorId: string;
+    label: string;
+    sourceFamily: SourceFamily;
+    reason: string;
+  }>;
+  downstreamStages: Array<{
+    id: "classify" | "chunk" | "semantics" | "feature-task-candidates" | "embeddings" | "link-graph" | "gap-analysis" | "truth-governance";
+    label: string;
+    purpose: string;
+  }>;
+  warnings: string[];
+  nextAction: string;
+}
+
 export interface ArtifactMappingResult {
   artifactId: string;
   productId: ProductId | null;
