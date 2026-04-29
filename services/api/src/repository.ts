@@ -43,6 +43,7 @@ import type {
   SourceFamily,
   SourceHealthRecord,
   SourceArtifactRecord,
+  SourceArtifactFacetCountsRecord,
   SourceArtifactVersionRecord,
   ArtifactMappingResult,
   RelationshipType,
@@ -244,6 +245,17 @@ type SemanticSearchRow = ChunkRow & {
   confidence: string | null;
   processor_version: string | null;
   embedding: number[] | null;
+};
+
+type SourceArtifactFilters = {
+  artifactType?: string | null;
+  mappingStatus?: SourceArtifactRecord["mappingStatus"] | null;
+  mappingScope?: SourceArtifactRecord["mappingScope"] | null;
+  connectorId?: string | null;
+  sourceFamily?: SourceFamily | null;
+  productId?: ProductId | null;
+  branchId?: BranchId | null;
+  moduleId?: string | null;
 };
 
 const dotProduct = (left: number[], right: number[]) =>
@@ -1285,6 +1297,49 @@ export class KnowledgeRepository {
     );
   }
 
+  private sourceArtifactWhere(filters: SourceArtifactFilters) {
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+
+    if (filters.artifactType) {
+      values.push(filters.artifactType);
+      conditions.push(`artifact_type = $${values.length}`);
+    }
+    if (filters.mappingStatus) {
+      values.push(filters.mappingStatus);
+      conditions.push(`mapping_status = $${values.length}`);
+    }
+    if (filters.mappingScope) {
+      values.push(filters.mappingScope);
+      conditions.push(`mapping_scope = $${values.length}`);
+    }
+    if (filters.connectorId) {
+      values.push(filters.connectorId);
+      conditions.push(`connector_id = $${values.length}`);
+    }
+    if (filters.sourceFamily) {
+      values.push(filters.sourceFamily);
+      conditions.push(`source_family = $${values.length}`);
+    }
+    if (filters.productId) {
+      values.push(filters.productId);
+      conditions.push(`product_id = $${values.length}`);
+    }
+    if (filters.branchId) {
+      values.push(filters.branchId);
+      conditions.push(`branch_id = $${values.length}`);
+    }
+    if (filters.productId && filters.moduleId) {
+      values.push(`${filters.productId}-${filters.moduleId}`);
+      conditions.push(`module_id = $${values.length}`);
+    }
+
+    return {
+      values,
+      where: conditions.length > 0 ? `where ${conditions.join(" and ")}` : ""
+    };
+  }
+
   async getSourceArtifact(id: string): Promise<SourceArtifactRecord | null> {
     if (!this.pool) {
       return null;
@@ -1422,6 +1477,73 @@ export class KnowledgeRepository {
     );
 
     return Object.fromEntries(result.rows.map((row) => [row.artifact_type, Number(row.count)]));
+  }
+
+  async getSourceArtifactFacetCounts(filters: SourceArtifactFilters = {}): Promise<SourceArtifactFacetCountsRecord> {
+    if (!this.pool) {
+      return {
+        total: 0,
+        byArtifactType: {},
+        byMappingStatus: { unmapped: 0, mapped: 0, "needs-review": 0, ignored: 0 },
+        byMappingScope: { product: 0, global: 0, ignored: 0, review: 0 },
+        bySourceFamily: {
+          "galaxy-help": 0,
+          "release-notes": 0,
+          "api-docs": 0,
+          "training-video": 0,
+          community: 0,
+          "product-ideas": 0,
+          "resources-blogs": 0,
+          "uat-observation": 0
+        },
+        byProduct: {},
+        byBranch: {},
+        byConnector: {}
+      };
+    }
+
+    await this.initialize();
+    const { where, values } = this.sourceArtifactWhere(filters);
+    const countBy = async (column: string) => {
+      const result = await this.pool!.query<{ key: string; count: string }>(
+        `select coalesce(${column}, 'unassigned') as key, count(*) from source_artifacts ${where} group by coalesce(${column}, 'unassigned') order by key`,
+        values
+      );
+      return Object.fromEntries(result.rows.map((row) => [row.key, Number(row.count)]));
+    };
+    const total = await this.pool.query<{ count: string }>(`select count(*) from source_artifacts ${where}`, values);
+    return {
+      total: Number(total.rows[0]?.count ?? 0),
+      byArtifactType: await countBy("artifact_type"),
+      byMappingStatus: {
+        unmapped: 0,
+        mapped: 0,
+        "needs-review": 0,
+        ignored: 0,
+        ...(await countBy("mapping_status"))
+      },
+      byMappingScope: {
+        product: 0,
+        global: 0,
+        ignored: 0,
+        review: 0,
+        ...(await countBy("mapping_scope"))
+      },
+      bySourceFamily: {
+        "galaxy-help": 0,
+        "release-notes": 0,
+        "api-docs": 0,
+        "training-video": 0,
+        community: 0,
+        "product-ideas": 0,
+        "resources-blogs": 0,
+        "uat-observation": 0,
+        ...(await countBy("source_family"))
+      },
+      byProduct: await countBy("product_id"),
+      byBranch: await countBy("branch_id"),
+      byConnector: await countBy("connector_id")
+    };
   }
 
   async getSourceMappingCounts(): Promise<Record<string, number>> {

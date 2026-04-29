@@ -344,6 +344,17 @@ export interface SourceArtifactRecord {
   lastFetchedAt: string;
 }
 
+export interface SourceArtifactFacetCountsRecord {
+  total: number;
+  byArtifactType: Record<string, number>;
+  byMappingStatus: Record<SourceArtifactRecord["mappingStatus"], number>;
+  byMappingScope: Record<SourceArtifactRecord["mappingScope"], number>;
+  bySourceFamily: Record<SourceFamily, number>;
+  byProduct: Record<string, number>;
+  byBranch: Record<string, number>;
+  byConnector: Record<string, number>;
+}
+
 export interface OntologySpine {
   root: "Maropost";
   product: { id: ProductId; label: string } | null;

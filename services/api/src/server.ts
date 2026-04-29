@@ -115,6 +115,17 @@ const mappingResultFromBody = (
   };
 };
 
+const sourceArtifactFiltersFromUrl = (url: URL) => ({
+  artifactType: url.searchParams.get("artifactType"),
+  mappingStatus: url.searchParams.get("mappingStatus") as SourceArtifactRecord["mappingStatus"] | null,
+  mappingScope: url.searchParams.get("mappingScope") as SourceArtifactRecord["mappingScope"] | null,
+  connectorId: url.searchParams.get("connectorId"),
+  sourceFamily: url.searchParams.get("sourceFamily") as SourceArtifactRecord["sourceFamily"] | null,
+  productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
+  branchId: url.searchParams.get("branchId") as BranchId | null,
+  moduleId: url.searchParams.get("moduleId")
+});
+
 const productSummary = async () => {
   const state = await repository.getState();
   const sourceHealth = await repository.getSourceHealth();
@@ -739,17 +750,15 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       response,
       200,
       await repository.getSourceArtifacts({
-        artifactType: url.searchParams.get("artifactType"),
-        mappingStatus: url.searchParams.get("mappingStatus") as SourceArtifactRecord["mappingStatus"] | null,
-        mappingScope: url.searchParams.get("mappingScope") as SourceArtifactRecord["mappingScope"] | null,
-        connectorId: url.searchParams.get("connectorId"),
-        sourceFamily: url.searchParams.get("sourceFamily") as SourceArtifactRecord["sourceFamily"] | null,
-        productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
-        branchId: url.searchParams.get("branchId") as BranchId | null,
-        moduleId: url.searchParams.get("moduleId"),
+        ...sourceArtifactFiltersFromUrl(url),
         limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
       })
     );
+    return;
+  }
+
+  if (path === "/api/source-artifacts/facets" && request.method === "GET") {
+    sendJson(response, 200, await repository.getSourceArtifactFacetCounts(sourceArtifactFiltersFromUrl(url)));
     return;
   }
 
