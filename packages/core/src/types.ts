@@ -365,6 +365,27 @@ export interface SourceArtifactReviewQueueRecord {
   defaultStatuses: SourceArtifactRecord["mappingStatus"][];
 }
 
+export interface SourceArtifactReviewEventRecord {
+  id: string;
+  artifactId: string;
+  previousMappingStatus: SourceArtifactRecord["mappingStatus"] | null;
+  newMappingStatus: SourceArtifactRecord["mappingStatus"];
+  previousMappingScope: SourceArtifactRecord["mappingScope"] | null;
+  newMappingScope: SourceArtifactRecord["mappingScope"];
+  previousProductId: ProductId | null;
+  newProductId: ProductId | null;
+  previousModuleId: string | null;
+  newModuleId: string | null;
+  previousBranchId: BranchId | null;
+  newBranchId: BranchId | null;
+  previousMappingConfidence: number | null;
+  newMappingConfidence: number | null;
+  rationale: string;
+  reviewedBy: string;
+  reviewNote: string | null;
+  createdAt: string;
+}
+
 export interface OntologySpine {
   root: "Maropost";
   product: { id: ProductId; label: string } | null;

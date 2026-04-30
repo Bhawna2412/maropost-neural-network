@@ -30,6 +30,7 @@ This implementation adds:
 - Source artifact text search and offset pagination for admin review tables.
 - Source artifact sorting by fetched date, discovered date, title, mapping status, confidence, version, and source family.
 - Source artifact review queue API with default needs-review/unmapped prioritization and aligned facets.
+- Source artifact mapping review audit trail for admin remediation governance.
 - Docker Compose Postgres for local development.
 
 ## Run Locally

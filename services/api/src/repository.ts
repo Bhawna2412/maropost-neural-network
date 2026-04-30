@@ -44,6 +44,7 @@ import type {
   SourceHealthRecord,
   SourceArtifactRecord,
   SourceArtifactFacetCountsRecord,
+  SourceArtifactReviewEventRecord,
   SourceArtifactReviewQueueRecord,
   SourceArtifactVersionRecord,
   ArtifactMappingResult,
@@ -1463,6 +1464,63 @@ export class KnowledgeRepository {
         path: ["Maropost", row.title]
       },
       capturedAt: row.captured_at.toISOString()
+    }));
+  }
+
+  async getSourceArtifactReviewEvents(id: string): Promise<SourceArtifactReviewEventRecord[]> {
+    if (!this.pool) {
+      return [];
+    }
+
+    await this.initialize();
+    const result = await this.pool.query<{
+      id: string;
+      artifact_id: string;
+      previous_mapping_status: SourceArtifactRecord["mappingStatus"] | null;
+      new_mapping_status: SourceArtifactRecord["mappingStatus"];
+      previous_mapping_scope: SourceArtifactRecord["mappingScope"] | null;
+      new_mapping_scope: SourceArtifactRecord["mappingScope"];
+      previous_product_id: ProductId | null;
+      new_product_id: ProductId | null;
+      previous_module_id: string | null;
+      new_module_id: string | null;
+      previous_branch_id: BranchId | null;
+      new_branch_id: BranchId | null;
+      previous_mapping_confidence: string | null;
+      new_mapping_confidence: string | null;
+      rationale: string;
+      reviewed_by: string;
+      review_note: string | null;
+      created_at: Date;
+    }>(
+      `select id, artifact_id, previous_mapping_status, new_mapping_status, previous_mapping_scope, new_mapping_scope,
+        previous_product_id, new_product_id, previous_module_id, new_module_id, previous_branch_id, new_branch_id,
+        previous_mapping_confidence, new_mapping_confidence, rationale, reviewed_by, review_note, created_at
+       from source_artifact_review_events
+       where artifact_id = $1
+       order by created_at desc`,
+      [id]
+    );
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      artifactId: row.artifact_id,
+      previousMappingStatus: row.previous_mapping_status,
+      newMappingStatus: row.new_mapping_status,
+      previousMappingScope: row.previous_mapping_scope,
+      newMappingScope: row.new_mapping_scope,
+      previousProductId: row.previous_product_id,
+      newProductId: row.new_product_id,
+      previousModuleId: row.previous_product_id && row.previous_module_id ? row.previous_module_id.replace(`${row.previous_product_id}-`, "") : row.previous_module_id,
+      newModuleId: row.new_product_id && row.new_module_id ? row.new_module_id.replace(`${row.new_product_id}-`, "") : row.new_module_id,
+      previousBranchId: row.previous_branch_id,
+      newBranchId: row.new_branch_id,
+      previousMappingConfidence: row.previous_mapping_confidence === null ? null : Number(row.previous_mapping_confidence),
+      newMappingConfidence: row.new_mapping_confidence === null ? null : Number(row.new_mapping_confidence),
+      rationale: row.rationale,
+      reviewedBy: row.reviewed_by,
+      reviewNote: row.review_note,
+      createdAt: row.created_at.toISOString()
     }));
   }
 
@@ -4119,6 +4177,13 @@ export class KnowledgeRepository {
   }
 
   async updateSourceArtifactMapping(result: ArtifactMappingResult) {
+    return this.updateSourceArtifactMappingWithReview(result, { reviewedBy: "admin", reviewNote: null });
+  }
+
+  async updateSourceArtifactMappingWithReview(
+    result: ArtifactMappingResult,
+    review: { reviewedBy: string; reviewNote: string | null }
+  ) {
     if (!this.pool) {
       return null;
     }
@@ -4130,6 +4195,7 @@ export class KnowledgeRepository {
     }
 
     await this.updateArtifactMappings([result]);
+    await this.storeSourceArtifactReviewEvent(existing, result, review);
     await this.pool.query("delete from artifact_chunks where artifact_id = $1", [result.artifactId]);
     return this.getSourceArtifact(result.artifactId);
   }
@@ -4151,6 +4217,74 @@ export class KnowledgeRepository {
       updated += 1;
     }
     return { updated, missing };
+  }
+
+  async updateSourceArtifactMappingsWithReview(
+    results: Array<{ mapping: ArtifactMappingResult; reviewedBy: string; reviewNote: string | null }>
+  ) {
+    if (!this.pool || results.length === 0) {
+      return { updated: 0, missing: [] as string[] };
+    }
+
+    await this.initialize();
+    const missing: string[] = [];
+    let updated = 0;
+    for (const result of results) {
+      const artifact = await this.updateSourceArtifactMappingWithReview(result.mapping, {
+        reviewedBy: result.reviewedBy,
+        reviewNote: result.reviewNote
+      });
+      if (!artifact) {
+        missing.push(result.mapping.artifactId);
+        continue;
+      }
+      updated += 1;
+    }
+    return { updated, missing };
+  }
+
+  private async storeSourceArtifactReviewEvent(
+    previous: SourceArtifactRecord,
+    result: ArtifactMappingResult,
+    review: { reviewedBy: string; reviewNote: string | null }
+  ) {
+    if (!this.pool) {
+      return;
+    }
+
+    const createdAt = new Date().toISOString();
+    const id = stableId(
+      "artifact-review",
+      `${previous.id}:${previous.mappingStatus}:${result.mappingStatus}:${review.reviewedBy}:${createdAt}`
+    );
+    await this.pool.query(
+      `insert into source_artifact_review_events (
+        id, artifact_id, previous_mapping_status, new_mapping_status, previous_mapping_scope, new_mapping_scope,
+        previous_product_id, new_product_id, previous_module_id, new_module_id, previous_branch_id, new_branch_id,
+        previous_mapping_confidence, new_mapping_confidence, rationale, reviewed_by, review_note, created_at
+      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, case when $8::text is null or $10::text is null then null else concat($8::text, '-', $10::text) end,
+        $11, $12, $13, $14, $15, $16, $17, $18)`,
+      [
+        id,
+        previous.id,
+        previous.mappingStatus,
+        result.mappingStatus,
+        previous.mappingScope,
+        result.mappingScope,
+        previous.productId,
+        result.productId,
+        previous.productId && previous.moduleId ? `${previous.productId}-${previous.moduleId}` : previous.moduleId,
+        result.moduleId,
+        previous.branchId,
+        result.branchId,
+        previous.mappingConfidence,
+        result.mappingConfidence,
+        result.rationale,
+        review.reviewedBy || "admin",
+        review.reviewNote,
+        createdAt
+      ]
+    );
   }
 
   async buildLinkGraphFromArtifacts(): Promise<LinkGraphBuildRun> {

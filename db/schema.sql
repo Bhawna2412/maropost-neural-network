@@ -317,6 +317,27 @@ create table if not exists source_artifact_versions (
   unique (artifact_id, content_hash)
 );
 
+create table if not exists source_artifact_review_events (
+  id text primary key,
+  artifact_id text not null references source_artifacts(id) on delete cascade,
+  previous_mapping_status text,
+  new_mapping_status text not null,
+  previous_mapping_scope text,
+  new_mapping_scope text not null,
+  previous_product_id text,
+  new_product_id text,
+  previous_module_id text,
+  new_module_id text,
+  previous_branch_id text,
+  new_branch_id text,
+  previous_mapping_confidence numeric(5, 4),
+  new_mapping_confidence numeric(5, 4),
+  rationale text not null,
+  reviewed_by text not null,
+  review_note text,
+  created_at timestamptz not null default now()
+);
+
 create table if not exists artifact_chunks (
   id text primary key,
   artifact_id text not null references source_artifacts(id) on delete cascade,
@@ -416,6 +437,8 @@ create index if not exists source_artifacts_connector_idx on source_artifacts(co
 create index if not exists source_artifacts_content_hash_idx on source_artifacts(content_hash);
 create index if not exists source_artifact_versions_artifact_idx on source_artifact_versions(artifact_id);
 create index if not exists source_artifact_versions_hash_idx on source_artifact_versions(content_hash);
+create index if not exists source_artifact_review_events_artifact_idx on source_artifact_review_events(artifact_id);
+create index if not exists source_artifact_review_events_created_idx on source_artifact_review_events(created_at);
 create index if not exists chunk_semantics_chunk_idx on chunk_semantics(chunk_id);
 create index if not exists chunk_semantics_product_idx on chunk_semantics(product_id);
 create index if not exists chunk_semantics_branch_idx on chunk_semantics(branch_id);

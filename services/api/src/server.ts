@@ -984,18 +984,33 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
   if (path === "/api/source-artifacts/mappings/bulk" && request.method === "PATCH") {
     const body = await readJsonBody(request);
     const items = Array.isArray(body.items) ? body.items : [];
+    const defaultReviewedBy = textBodyValue(body, "reviewedBy") || "admin";
+    const defaultReviewNote = optionalTextBodyValue(body, "reviewNote");
     const mappings = items
       .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && !Array.isArray(item))
       .map((item) => {
         const artifactId = textBodyValue(item, "artifactId");
-        return artifactId ? mappingResultFromBody(artifactId, item) : null;
+        const mapping = artifactId ? mappingResultFromBody(artifactId, item) : null;
+        return mapping
+          ? {
+              mapping,
+              reviewedBy: textBodyValue(item, "reviewedBy") || defaultReviewedBy,
+              reviewNote: optionalTextBodyValue(item, "reviewNote") ?? defaultReviewNote
+            }
+          : null;
       })
-      .filter((item): item is ArtifactMappingResult => Boolean(item));
+      .filter((item): item is { mapping: ArtifactMappingResult; reviewedBy: string; reviewNote: string | null } => Boolean(item));
     if (mappings.length === 0) {
       sendJson(response, 400, { error: "Expected items with artifactId and valid mappingStatus" });
       return;
     }
-    sendJson(response, 200, await repository.updateSourceArtifactMappings(mappings));
+    sendJson(response, 200, await repository.updateSourceArtifactMappingsWithReview(mappings));
+    return;
+  }
+
+  const sourceArtifactReviewEventsMatch = path.match(/^\/api\/source-artifacts\/([^/]+)\/review-events$/);
+  if (sourceArtifactReviewEventsMatch && request.method === "GET") {
+    sendJson(response, 200, await repository.getSourceArtifactReviewEvents(decodeURIComponent(sourceArtifactReviewEventsMatch[1])));
     return;
   }
 
@@ -1013,12 +1028,16 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       sendJson(response, 404, { error: "Source artifact not found" });
       return;
     }
-    const mapping = mappingResultFromBody(artifactId, await readJsonBody(request), existing.title);
+    const body = await readJsonBody(request);
+    const mapping = mappingResultFromBody(artifactId, body, existing.title);
     if (!mapping) {
       sendJson(response, 400, { error: "Expected valid mappingStatus" });
       return;
     }
-    const artifact = await repository.updateSourceArtifactMapping(mapping);
+    const artifact = await repository.updateSourceArtifactMappingWithReview(mapping, {
+      reviewedBy: textBodyValue(body, "reviewedBy") || "admin",
+      reviewNote: optionalTextBodyValue(body, "reviewNote")
+    });
     sendJson(response, artifact ? 200 : 404, artifact ?? { error: "Source artifact not found" });
     return;
   }
