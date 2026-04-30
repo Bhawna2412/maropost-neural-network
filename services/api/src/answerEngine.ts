@@ -1,5 +1,6 @@
 import type { BranchId, EvidenceTier, ProductAnswerRecord, ProductId, SearchResultRecord, UserRole } from "../../../packages/core/src/index.ts";
 import { SEMANTIC_PROCESSOR_VERSION } from "./semanticProcessor.ts";
+import { generateAnswer as geminiGenerateAnswer, isGeminiAvailable } from "./gemini.ts";
 
 const tierForBranch = (branchId: BranchId | null): EvidenceTier => {
   switch (branchId) {
@@ -50,7 +51,7 @@ const extractQuote = (result: SearchResultRecord, terms: string[]) => {
 
 const unique = <T>(items: T[]) => [...new Set(items)];
 
-export const buildCitedAnswer = (
+export const buildCitedAnswer = async (
   query: string,
   results: SearchResultRecord[],
   filters: { productId?: ProductId | null; branchId?: BranchId | null; role?: UserRole | null } = {},
@@ -59,7 +60,7 @@ export const buildCitedAnswer = (
     embeddingProvider: string | null;
     embeddingModel: string | null;
   } = { embeddingStatus: "not-configured", embeddingProvider: null, embeddingModel: null }
-): ProductAnswerRecord => {
+): Promise<ProductAnswerRecord> => {
   const terms = query
     .toLowerCase()
     .split(/[^a-z0-9]+/)
@@ -137,11 +138,56 @@ export const buildCitedAnswer = (
       : "Embedding/vector retrieval is not configured yet; this answer uses hybrid keyword and semantic-record ranking."
   ];
 
-  const leadCitationIds = citations.slice(0, 3).map((citation) => `[${citation.id}]`).join(", ");
-  const answer =
+  // Build context block with numbered citation anchors for Gemini
+  const contextBlock = citations
+    .map((citation, index) => {
+      const num = index + 1;
+      const path = citation.ontologyPath?.join(" › ") ?? "";
+      const snippet = citation.quote ?? "";
+      return `[${num}] ${citation.title}\nSource: ${citation.sourceUrl ?? ""}\nPath: ${path}\nContent: ${snippet}`;
+    })
+    .join("\n\n");
+
+  const roleNote = filters.role ? ` Address the answer to a ${filters.role}.` : "";
+  const productNote = filters.productId ? ` Context: Maropost ${filters.productId}.` : "";
+  const confidenceNote =
     answerStatus === "low-confidence"
-      ? `The current evidence suggests a possible answer, but confidence is limited. The strongest retrieved sources are ${leadCitationIds}.`
-      : `The strongest available evidence supports the answer from ${leadCitationIds}. Review the cited excerpts and ontology paths before treating this as governed truth.`;
+      ? " Note: evidence confidence is limited — be appropriately hedged."
+      : answerStatus === "conflict"
+        ? " Note: release-note and help-article evidence are both present — flag any discrepancy."
+        : "";
+
+  const systemPrompt =
+    `You are the Maropost Product Knowledge Operating System. Your job is to synthesise a precise, evidence-backed answer to the following question using only the numbered source excerpts provided.${productNote}${roleNote}${confidenceNote}
+
+Rules:
+- Cite sources inline using [N] notation immediately after the claim they support.
+- Do not fabricate information not present in the sources.
+- Be concise and direct — aim for 2–5 sentences unless the topic demands more.
+- Do not repeat the question back.
+
+Question: ${query}`;
+
+  let answer: string;
+  try {
+    if (isGeminiAvailable() && contextBlock.length > 0) {
+      answer = await geminiGenerateAnswer(systemPrompt, contextBlock);
+    } else {
+      // Graceful fallback: template string
+      const leadCitationIds = citations.slice(0, 3).map((citation) => `[${citation.id}]`).join(", ");
+      answer =
+        answerStatus === "low-confidence"
+          ? `The current evidence suggests a possible answer, but confidence is limited. The strongest retrieved sources are ${leadCitationIds}.`
+          : `The strongest available evidence supports the answer from ${leadCitationIds}. Review the cited excerpts and ontology paths before treating this as governed truth.`;
+    }
+  } catch (err) {
+    console.warn("[buildCitedAnswer] Gemini synthesis failed, using template fallback:", err);
+    const leadCitationIds = citations.slice(0, 3).map((citation) => `[${citation.id}]`).join(", ");
+    answer =
+      answerStatus === "low-confidence"
+        ? `The current evidence suggests a possible answer, but confidence is limited. The strongest retrieved sources are ${leadCitationIds}.`
+        : `The strongest available evidence supports the answer from ${leadCitationIds}. Review the cited excerpts and ontology paths before treating this as governed truth.`;
+  }
 
   return {
     query,

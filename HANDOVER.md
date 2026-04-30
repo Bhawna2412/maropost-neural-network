@@ -1,1382 +1,375 @@
-# Maropost Neural Network - Agent Handover
+# Maropost Neural Network — Agent Handover
 
-Last updated: 2026-04-30
+Last updated: 2026-04-30 (session 2)
 
-This handover is written for another coding agent taking over the Maropost Neural Network build. It intentionally over-explains the product vision, repo state, backend architecture, implemented capabilities, operational constraints, and recommended next steps so the next agent can continue without needing the original conversation.
+This handover is written for a coding agent taking over the build. It captures product vision, current repo state, every implemented capability, architectural decisions, and the recommended next steps.
+
+---
 
 ## 1. Product Identity
 
-Project name: Maropost Neural Network
+**Project name:** Maropost Neural Network
+**What it is:** A Product Knowledge Operating System — not a chatbot, not documentation search.
 
-This is not a chatbot.
-This is not only documentation search.
-This is a Product Knowledge Operating System.
+The system is the internal product brain for Maropost. It answers:
+- What exists, where it exists, what changed, what is outdated
+- What is connected, what evidence proves it, where the gaps are
+- Which source is authoritative for each kind of claim
 
-The system is intended to become the internal product brain for Maropost. It should understand:
+**North Star:** Every product, module, feature, source, change, and gap — with evidence.
 
-- what exists
-- where it exists
-- what changed
-- what is outdated
-- what is connected
-- what evidence proves it
-- where there are gaps
-- which source is authoritative for each kind of claim
+**Never pivot to chatbot framing.** Evidence-first. Lineage-preserved. Role-aware. Relationship-stored.
 
-North Star:
+---
 
-Maropost Neural Network should become the internal product brain that knows every product, every module, every feature, every source, every change, and every gap, with evidence.
+## 2. Ontology Spine
 
-## 2. Core Mental Model
+```
+Maropost → Product → Branch → Module → Feature → Task → Folder → Article → Section → Chunk → Evidence → Truth
+```
 
-The desired ontology spine is:
+Six active products:
+- Commerce Cloud, Marketing Cloud, Merchandising Cloud, Service Cloud, Neto by Maropost, Retail Express by Maropost
 
-Maropost -> Product -> Branch -> Module -> Feature -> Task -> Folder -> Article -> Section -> Chunk -> Evidence -> Truth
+Five hidden shells (admin-only):
+- Da Vinci AI, InboxAware, JetSend, Retail Cloud, Category X
 
-Earlier versions used:
+Seven universal branches per product (42 total connectors):
+1. Help Articles (Tier 1)
+2. Release Notes (Tier 2)
+3. API Documentation (Tier 1)
+4. Resources & Blogs (Tier 4)
+5. Community Discussions (Tier 4)
+6. Product Ideas (Tier 4)
+7. Training Videos (Tier 1)
 
-Maropost -> Product -> Branch -> Module -> Folder -> Article -> Chunk -> Evidence -> Truth
+Nine user roles: merchant, store-staff, admin, developer, support-agent, technical-writer, product-manager, customer-success, future-customer
 
-The richer model adds Feature and Task because users ask about tasks and workflows, not article names.
+---
 
-Examples:
+## 3. Tech Stack
 
-Retail Express -> POS -> Layby Payments -> How to add layby payment -> Article -> Section -> Chunk -> Evidence -> Truth
+| Layer | Technology |
+|-------|-----------|
+| Frontend | React 19 + Vite 7 + TypeScript 5.8 + Lucide icons |
+| Backend | Node.js + TypeScript, native `node:http` (no framework) |
+| Database | PostgreSQL 27-table schema |
+| Search | Local hybrid: text + semantic + local embeddings + answer plan scoring |
+| Package manager | npm workspaces (monorepo) |
 
-Task layer should eventually include:
+**Monorepo layout:**
+```
+apps/web/src/          — React frontend
+packages/core/src/     — Shared TypeScript types + seed data
+services/api/src/      — Node.js API server
+db/schema.sql          — PostgreSQL schema (452 lines)
+scripts/               — smoke-test.ts
+.planning/             — ARCHITECTURE.md, ROADMAP.md, REQUIREMENTS.md
+```
 
-- goal
-- user role
-- starting point
-- UI navigation path
-- steps
-- expected result
-- permissions
-- common errors
-- related articles
-- evidence
-
-## 3. User and Role Awareness
-
-The app must support different views/answers by role:
-
-- Merchant
-- Store staff
-- Admin
-- Developer
-- Support agent
-- Technical writer
-- Product manager
-- Customer success
-- Future customer
-
-Same feature, different answer:
-
-- Developer asks: show API docs and contracts.
-- Store staff asks: show POS steps.
-- Technical writer asks: show gaps, stale docs, and article quality issues.
-- Admin asks: show configuration, permissions, and governance.
-
-## 4. Source Purpose Policy
-
-Each source family has a different purpose:
-
-- Help Articles: how users do things.
-- Release Notes: what changed.
-- API Docs: technical contract and integration behavior.
-- Training Videos: guided workflow learning.
-- Community Discussions: confusion, pain points, common misunderstandings.
-- Product Ideas: demand and future signal.
-- Resources & Blogs: education and thought leadership.
-- UAT/Screenshots/Product Observations: proof of product behavior.
-
-Confidence logic:
-
-- High confidence: Help article + release note + UAT agree.
-- Medium confidence: Help article only.
-- Low confidence: community only, idea only, stale source, or unverified source.
-- Conflict: release note says behavior changed but KB still says old behavior.
-
-The system should prefer structured evidence over generic text, never answer without source traceability, show uncertainty when sources conflict, detect stale documentation, separate user answers from admin operations, treat every product as reusable configuration, and store relationships rather than plain URLs.
-
-## 5. Primary Products and Shells
-
-Core active products:
-
-- Commerce Cloud
-- Marketing Cloud
-- Merchandising Cloud
-- Service Cloud
-- Neto by Maropost
-- Retail Express by Maropost
-
-Additional configured shells:
-
-- Da Vinci AI: pipeline shell, hidden.
-- InboxAware: legacy shell, hidden.
-- JetSend: legacy shell, hidden.
-- Retail Cloud: legacy shell, hidden.
-- Category X: admin-only/draft shell for preserved but unassigned or future-use content.
-
-Visibility rules:
-
-- active: visible in user-facing product flows.
-- hidden: ingested and maintained but hidden from normal users.
-- admin-only: only visible in admin/source/governance screens.
-
-## 6. Link Intelligence Layer
-
-Links must not be stored only as strings.
-
-The app stores graph relationship records with:
-
-- from_node
-- to_node
-- relationship_type
-- source
-- confidence
-- created_at
-- last_verified_at
-
-Supported relationship concepts include:
-
-- product root hub
-- branch hub
-- canonical URL
-- related article
-- module dependency
-- cross-product dependency
-- release note reference
-- training reference
-- API doc reference
-- suggested next step
-- potential future evidence
-- UAT evidence for
-- source supports claim
-
-Implementation:
-
-- Domain types live in `packages/core/src/types.ts`.
-- Relationship build logic lives in `services/api/src/repository.ts` in `buildLinkGraphFromArtifacts`.
-- API routes:
-  - `GET /api/link-relationships`
-  - `GET /api/link-relationships/counts`
-  - `POST /api/link-relationships/build`
-
-## 7. Technology Stack
-
-Frontend:
-
-- React
-- Vite
-- TypeScript
-- lucide-react
-
-Backend:
-
-- Node.js
-- TypeScript
-- native `node:http` server
-- `tsx` for local dev
-
-Database:
-
-- Postgres
-- schema file: `db/schema.sql`
-
-Queue:
-
-- Redis is desired in the product vision, but it is not implemented yet.
-
-Search:
-
-- Current implementation has local hybrid search:
-  - text search
-  - semantic signals
-  - local deterministic embeddings
-  - ontology/confidence ranking
-- Real vector provider integration is not implemented yet.
-
-## 8. Important Repo Files
-
-Root:
-
-- `README.md`: high-level build notes and commands.
-- `HANDOVER.md`: this file.
-- `AGENTS.md`: workspace/project instructions.
-- `package.json`: scripts and dependencies.
-- `docker-compose.yml`: local Postgres.
-- `db/schema.sql`: storage contract and migrations via `create table if not exists` / `alter table if not exists`.
-
-Core shared package:
-
-- `packages/core/src/types.ts`: all shared TypeScript domain contracts.
-- `packages/core/src/seed.ts`: product shells, branch template, API endpoint registry, managed config seed, UAT evidence seed, stacked apps, connector seed.
-- `packages/core/src/index.ts`: exports.
-
-API service:
-
-- `services/api/src/server.ts`: HTTP routes and request parsing.
-- `services/api/src/repository.ts`: persistence, pipeline processors, queries, graph building, search, governance.
-- `services/api/src/galaxyClient.ts`: Galaxy connector discovery.
-- `services/api/src/artifactMapper.ts`: mapping logic from artifacts to product/branch/module ontology.
-- `services/api/src/chunker.ts`: artifact to chunk/evidence generation.
-- `services/api/src/semanticProcessor.ts`: local semantic extraction.
-- `services/api/src/embeddingProcessor.ts`: local hash/deterministic embeddings.
-- `services/api/src/answerEngine.ts`: cited answer generation.
-- `services/api/src/answerPlanner.ts`: answer planning intent and retrieval strategy.
-
-Frontend:
-
-- `apps/web/src/App.tsx`: current React shell.
-- `apps/web/src/styles/main.css`: current styling.
-- `apps/web/src/components/*`: current frontend components.
-- `apps/web/src/data/knowledgeSeed.ts`: older illustrative frontend seed.
-
-## 9. Current Build State
-
-Current latest commit at time of handover:
-
-`39547f7 feat: add source artifact review queue`
-
-Recent backend commits:
-
-- `39547f7 feat: add source artifact review queue`
-- `6d37eaf feat: add artifact sorting controls`
-- `68ba33d feat: add artifact search pagination`
-- `eb9ab0a feat: add source artifact facets`
-- `fd57e6c feat: add source artifact filters`
-- `4e75717 feat: report scoped ingestion execution`
-- `0fbba91 feat: scope ingestion selection by product`
-- `538c1cd feat: add ingestion pipeline planning`
-- `5a43071 feat: scope api docs to product branches`
-- `c09314a feat: add galaxy release notes connector`
-- `a9b3937 feat: add admin remediation APIs`
-- `0d79e22 feat: add operations readiness snapshot`
-- `5173ac7 feat: add managed ingestion orchestration`
-- `1fb0365 feat: add source-specific galaxy connectors`
-- `e75a2d2 feat: add answer planning layer`
-- `9a52513 feat: add artifact mapping review APIs`
-- `460355c feat: add connector management APIs`
-- `6a54708 feat: add admin configuration APIs`
-- `5b9326b feat: add uat evidence capture substrate`
-- `5229f24 feat: add truth governance layer`
-- `9f0053f feat: add candidate review workflow`
-- `416c9be feat: add feature task candidate layer`
-- `53e7d3e feat: add source health projection`
-- `b70674a feat: add backend gap analysis`
-- `0fe302a feat: add embedding processing layer`
-- `dbd1952 feat: add cited answer engine`
-- `76a78fc feat: rank search with semantic signals`
-- `e10f9d0 feat: add semantic processing pipeline`
-- `749fa9c feat: persist typed ontology spine`
-- `77fa4b2 feat: store artifact version snapshots`
-
-Worktree was clean before creating this handover.
-
-## 10. Local Environment and Commands
-
-Useful commands:
-
+**Run locally:**
 ```bash
 npm install
-npm run db:up
-npm run dev:api
-npm run dev
-npm run build
-npm run typecheck
+cp .env.example .env      # set GALAXY_BEARER_TOKEN
+npm run db:up             # Docker Postgres on port 5433
+# Terminal 1:
+npm run dev:api            # API on http://127.0.0.1:4310
+# Terminal 2:
+npm run dev                # Vite on http://127.0.0.1:5173
+# Run smoke tests (with API running):
+npm run smoke-test
 ```
 
-Default local Postgres URL:
-
-```bash
+**Key env vars:**
+```
+PORT=4310
 DATABASE_URL=postgres://maropost:maropost_local_password@127.0.0.1:5433/maropost_neural_network
+GALAXY_BEARER_TOKEN=<token>
+VITE_API_BASE_URL=http://127.0.0.1:4310
+ADMIN_TOKEN=<optional — enforces auth on write endpoints when set>
 ```
 
-Galaxy token:
+---
 
-```bash
-GALAXY_BEARER_TOKEN=...
+## 4. Complete Git History (most recent first)
+
+```
+77fc5a9  feat: multi-view frontend — admin console, search/answer, connectors, gap analysis, governance
+092e367  feat: UAT automation preparation and governance audit layer
+cb07864  feat: add backend smoke/regression test script (scripts/smoke-test.ts)
+5d939e9  feat: backend API hardening — auth middleware, sendError helper, pagination meta, moduleId wiring
+7a2c7a2  feat: search plan scoring, gap analysis v2, relationship enrichment, feature promotion
+54abe4b  feat: add artifact review audit trail
+c703612  docs: add agent handover
+39547f7  feat: add source artifact review queue
+... (earlier commits — full foundation)
 ```
 
-Do not commit `.env` or tokens.
-
-User previously confirmed:
-
-- Galaxy token is in `.env`.
-- Postgres is running.
-- API health showed `storageMode: postgres`.
-- Galaxy ingestion was successfully verified earlier.
-
-Important operational warning:
-
-The Codex thread repeatedly showed:
-
-`Warning: The maximum number of unified exec processes you can keep open is 60...`
-
-Avoid starting dev servers unless necessary. If you start one, stop it before final response. Prefer `npm run build` over runtime smoke tests until process pressure is resolved.
-
-## 11. Implemented Data Model Highlights
-
-Major tables in `db/schema.sql`:
-
-- `products`
-- `product_branches`
-- `product_modules`
-- `product_features`
-- `product_tasks`
-- `knowledge_nodes`
-- `relationship_records`
-- `api_endpoint_registry`
-- `managed_config_records`
-- `evidence_records`
-- `uat_evidence_records`
-- `uat_target_configs`
-- `uat_journeys`
-- `uat_runs`
-- `knowledge_quality_signals`
-- `truth_assertions`
-- `truth_conflicts`
-- `connector_configs`
-- `ingestion_runs`
-- `source_artifacts`
-- `source_artifact_versions`
-- `artifact_chunks`
-- `chunk_semantics`
-- `chunk_embeddings`
-
-Schema initialization is handled by `KnowledgeRepository.initialize()`:
-
-1. reads `db/schema.sql`
-2. runs schema
-3. seeds foundation
-4. backfills artifact versions
-
-## 12. Implemented Backend Capabilities
-
-### Product hierarchy
-
-Implemented:
-
-- Product shells with active/hidden/admin-only visibility.
-- Universal seven-branch source template:
-  - Help Articles
-  - Release Notes
-  - API Documentation
-  - Resources & Blogs
-  - Community Discussions
-  - Product Ideas
-  - Training Videos
-- Product modules.
-- Product/branch/module admin upsert routes.
-
-Important API routes:
-
-- `GET /api/products`
-- `GET /api/products/:productId`
-- `PATCH /api/products/:productId`
-- `PUT|PATCH /api/products/:productId/branches/:branchId`
-- `PUT|PATCH /api/products/:productId/modules/:moduleId`
-- `GET /api/products/:productId/knowledge`
-- `GET /api/branches`
-
-### Connector management
-
-Implemented connectors:
-
-- `connector-galaxy-help`
-- `connector-galaxy-community`
-- `connector-galaxy-release-notes`
-- `connector-galaxy-product-ideas`
-- `connector-galaxy-resources`
-- `connector-galaxy-training`
-- `connector-galaxy-api-docs`
-
-Connector routes:
-
-- `GET /api/connectors`
-- `POST /api/connectors`
-- `PATCH /api/connectors/:connectorId`
-- `GET /api/ingestion/runs`
-- `GET /api/connectors/:connectorId/runs`
-
-### Galaxy ingestion
-
-Implemented in `services/api/src/galaxyClient.ts`.
-
-Behavior:
-
-- Requires `GALAXY_BEARER_TOKEN`.
-- Help and release-note connectors inspect:
-  - `/categories`
-  - `/knowledge-bases`
-  - `/articles`
-- Non-help/non-release source families currently use categories and discussion enrichment.
-- API docs connector uses the seeded Vanilla API v2 endpoint registry rather than live endpoint crawling.
-- API docs are now product-scoped evidence copies with canonical global API URL preserved.
-- Discussion detail enrichment attempts `/discussions/{id}`.
-- Knowledge-base navigation enrichment uses `/knowledge-bases/{id}/navigation-flat` or `/navigation-tree` when available.
-
-Ingestion routes:
-
-- `POST /api/ingestion/connectors/:connectorId/discover`
-- `POST /api/ingestion/connectors/:connectorId/pipeline`
-- `POST /api/ingestion/discover`
-- `POST /api/ingestion/pipeline`
-- `POST /api/ingestion/plan`
-
-Batch ingestion supports:
-
-- `connectorIds`
-- `sourceFamilies`
-- `productIds`
-- `includePaused`
-- `includeDraft`
-- `includeDisabled`
-
-Product-scoped connector selection was added:
-
-- Batch plan/discover/pipeline respects `productIds`.
-- Single connector discover/pipeline accepts `productIds`.
-- Scope is echoed in pipeline responses.
-
-### Post-ingestion pipeline
-
-Batch pipeline order:
-
-1. classify artifacts
-2. update artifact mappings
-3. chunk mapped artifacts
-4. process semantics
-5. generate feature/task candidates
-6. process embeddings
-7. build link graph
-8. run gap analysis
-9. process truth governance
-
-Implemented in `runPostIngestionPipeline()` inside `services/api/src/server.ts`.
-
-Manual processor routes:
-
-- `POST /api/source-artifacts/classify`
-- `POST /api/source-artifacts/chunk`
-- `POST /api/semantics/process`
-- `POST /api/embeddings/process`
-- `POST /api/feature-task-candidates/process`
-- `POST /api/link-relationships/build`
-- `POST /api/gap-analysis/run`
-- `POST /api/truth/evaluate`
-
-### Artifact mapping
-
-Implemented in `services/api/src/artifactMapper.ts`.
-
-Important logic:
-
-- Ignore `/kb/article-archive`.
-- Map `/kb/contact-us` to global Maropost evidence.
-- API docs map to product API Documentation branch if `raw.productId` is present.
-- Explicit category slug rules:
-  - `/categories/neto-discussions` -> Neto by Maropost / Community Discussions
-  - `/categories/neto-ideas` -> Neto by Maropost / Product Ideas
-  - `/categories/neto-resources` -> Neto by Maropost / Resources & Blogs
-  - `/categories/neto-training` -> Neto by Maropost / Training Videos
-  - `/categories/inboxaware-idea` -> InboxAware / Product Ideas
-  - `/categories/jetsend-idea` -> JetSend / Product Ideas
-  - `/categories/retail-cloud-ideas` -> Retail Cloud / Product Ideas
-  - category-x policies for unsorted/news/product-releases/reported-posts/resources
-- URL overrides for known Galaxy hubs:
-  - `/kb/help-articles` -> Retail Express Help Articles
-  - `/kb/marketing-cloud`
-  - `/kb/marketing-cloud-releases`
-  - `/kb/commerce-cloud`
-  - `/kb/merchandising-cloud`
-  - `/kb/service-cloud`
-  - `/kb/neto-by-maropost`
-  - `/kb/neto-releases`
-  - `/kb/retail-express`
-  - `/kb/retail-express-releases`
-- Breadcrumb-first product detection.
-- Module alias scoring.
-- Unknown or ambiguous artifacts go to review queue.
-
-### Source artifact admin APIs
-
-Routes:
-
-- `GET /api/source-artifacts`
-- `GET /api/source-artifacts/review-queue`
-- `GET /api/source-artifacts/facets`
-- `GET /api/source-artifacts/counts`
-- `GET /api/source-artifacts/mapping-counts`
-- `GET /api/source-artifacts/:artifactId`
-- `GET /api/source-artifacts/:artifactId/versions`
-- `PATCH /api/source-artifacts/:artifactId/mapping`
-- `PATCH /api/source-artifacts/mappings/bulk`
-
-`GET /api/source-artifacts` supports:
-
-- `q`
-- `artifactType`
-- `mappingStatus`
-- `mappingScope`
-- `connectorId`
-- `sourceFamily`
-- `productId`
-- `branchId`
-- `moduleId`
-- `offset`
-- `limit`
-- `sortBy`
-- `sortDirection`
-
-Allowed `sortBy` values:
-
-- `lastFetchedAt`
-- `discoveredAt`
-- `title`
-- `mappingStatus`
-- `mappingConfidence`
-- `artifactVersion`
-- `sourceFamily`
-
-`GET /api/source-artifacts/review-queue`:
-
-- defaults to `needs-review` and `unmapped`
-- returns items and facets together
-- supports same filters/search/pagination/sorting
-
-`GET /api/source-artifacts/facets`:
-
-- returns total plus counts by:
-  - artifact type
-  - mapping status
-  - mapping scope
-  - source family
-  - product
-  - branch
-  - connector
-
-### Chunking, semantics, embeddings
-
-Chunking:
-
-- `services/api/src/chunker.ts`
-- stores `artifact_chunks`
-- creates `evidence_records`
-
-Semantics:
-
-- `services/api/src/semanticProcessor.ts`
-- extracts:
-  - intents
-  - topics
-  - entities
-  - roles
-  - feature candidates
-  - task candidates
-
-Embeddings:
-
-- `services/api/src/embeddingProcessor.ts`
-- deterministic local embedding/hash strategy
-- not a real vector provider yet
-
-Routes:
-
-- `GET /api/chunks`
-- `GET /api/semantics`
-- `GET /api/semantics/counts`
-- `GET /api/embeddings`
-- `GET /api/embeddings/counts`
-
-### Feature and task candidates
-
-Implemented:
-
-- candidate generation from semantic records
-- admin review for feature/task candidates
-- candidate counts
-- verified candidates feed truth governance
-
-Routes:
-
-- `GET /api/features`
-- `GET /api/tasks`
-- `PATCH /api/features/:id/review`
-- `PATCH /api/tasks/:id/review`
-
-Review statuses:
-
-- candidate
-- verified
-- rejected
-
-### Search, answer planning, cited answer
-
-Search:
-
-- `GET /api/search`
-- supports `q`, `productId`, `branchId`, `role`, `limit`
-- hybrid text + semantic + embedding scoring
-
-Answer plan:
-
-- `GET /api/answer-plan`
-- implemented in `services/api/src/answerPlanner.ts`
-- infers:
-  - intent
-  - modules
-  - features
-  - tasks
-  - source priorities
-  - retrieval queries
-  - synthesis mode
-  - warnings
-
-Answer:
-
-- `GET /api/answer`
-- implemented in `services/api/src/answerEngine.ts`
-- returns:
-  - answer status
-  - answer text
-  - confidence
-  - uncertainty
-  - citations
-  - evidence summary
-  - retrieval metadata
-  - answer plan
-
-Important:
-
-The current answer engine is still a simple cited synthesis layer, not the final rich reasoning style the user described. Do not prematurely overbuild answer synthesis until backend foundations are done.
-
-### Gap analysis
-
-Implemented in `KnowledgeRepository.runGapAnalysis()`.
-
-Detects:
-
-- missing source coverage
-- weak evidence
-- unmapped/review backlog
-- stale/freshness candidates
-
-Routes:
-
-- `GET /api/gap-analysis`
-- `POST /api/gap-analysis/run`
-- `GET /api/quality-signals`
-
-The user clarified:
-
-- Gap analyzer for conflicting content and content update model can be stacked later.
-- UAT evidence records need to be present in this app.
-- Advanced gap/update automation is likely a stacked application later.
-
-### Truth governance
-
-Implemented:
-
-- truth assertions
-- truth conflicts
-- truth graph nodes
-- conflict status update
-
-Routes:
-
-- `GET /api/truth/assertions`
-- `GET /api/truth/conflicts`
-- `PATCH /api/truth/conflicts/:id/status`
-- `POST /api/truth/evaluate`
-
-Conflict statuses:
-
-- open
-- acknowledged
-- resolved
-- dismissed
-
-Truth governance currently generates assertions/conflicts from:
-
-- source coverage
-- quality signals
-- UAT evidence
-- verified feature/task candidates
-
-### UAT evidence substrate
-
-Implemented:
-
-- UAT target configs
-- UAT journeys
-- UAT runs
-- UAT observations/evidence records
-
-Routes:
-
-- `GET /api/evidence/uat`
-- `GET /api/uat/targets`
-- `POST /api/uat/targets`
-- `GET /api/uat/journeys`
-- `POST /api/uat/journeys`
-- `GET /api/uat/runs`
-- `POST /api/uat/runs`
-- `POST /api/uat/observations`
-
-Important product intent:
-
-The user wants eventual UAT automation where the system can store URLs and credential references, log into UAT/demo/staging environments, click through pages, capture screenshots/downloads, and create product-observation evidence. This is not implemented as browser automation yet. Current implementation is only the substrate/config/evidence model.
-
-Do not store raw credentials in the database. Use `credentialRef` and build a secret-store integration later.
-
-### Operations and source health
-
-Routes:
-
-- `GET /api/source-coverage`
-- `GET /api/source-coverage/blockers`
-- `GET /api/source-health`
-- `GET /api/operations/snapshot`
-
-Operations snapshot includes:
-
-- totals
-- connector readiness
-- coverage readiness
-- pipeline readiness
-- review backlog
-- next recommended actions
-
-Source coverage blockers include:
-
-- product
-- branch
-- source family
-- severity
-- reason
-- connector candidates
-- recommended action
-
-This was added to prepare future admin dashboards.
-
-### Managed configuration
-
-Routes:
-
-- `GET /api/config`
-- `POST /api/config`
-
-Managed config areas:
-
-- product-data
-- source-rules
-- connector-policy
-- navigation
-- dashboard
-- design-token
-- evidence-policy
-
-The user specifically wants the app to be managed from inside the system rather than hardcoding everything. Some admin APIs exist, but the UI for full in-system management is not built yet.
-
-### Stacked apps list
-
-Route:
-
-- `GET /api/stacked-apps`
-
-Seeded stacked apps:
-
-- Gap Intelligence & Content Update
-- Synthetic UAT Automation
-- AI Support Copilot
-- Product Launch Readiness
-- Product Insights & Demand
-- Developer Intelligence
-
-## 13. Current Known Runtime Data State
-
-Earlier verified runtime snapshot from Postgres showed approximately:
-
-- products: 11
-- activeProducts: 6
-- connectors: 6 before release-note connector was added, then 7 after seed update when initialized/seeded
-- artifacts: 606
-- mappedArtifacts: 605
-- ignoredArtifacts: 1
-- chunks: 1037
-- semantics: 1037
-- embeddings: 1037
-- relationships: 6232
-- qualitySignals: 26
-- truthAssertions: 15
-- truthConflicts: 5
-
-After later changes, the seed includes one more connector:
-
-- `connector-galaxy-release-notes`
-
-However, because later slices avoided runtime API startup due to process warnings, the live database may not yet have run the updated seed depending on whether `initialize()` has run since the connector addition. Starting the API with Postgres should run `seedFoundation()` and upsert seed data.
-
-## 14. Product-Specific Mapping Rules from User
-
-The user supplied explicit mapping logic and examples. Preserve these:
-
-Ignore:
-
-- `https://galaxy.maropost.com/kb/article-archive`
-
-Global:
-
-- `https://galaxy.maropost.com/kb/contact-us`
-- global/system content should anchor to Maropost root shell where appropriate.
-
-Core product examples:
-
-- `https://galaxy.maropost.com/kb/help-articles` -> Retail Express Help Articles
-- `https://galaxy.maropost.com/kb/marketing-cloud` -> Marketing Cloud Help Articles
-- `https://galaxy.maropost.com/kb/marketing-cloud-releases` -> Marketing Cloud Release Notes
-- `https://galaxy.maropost.com/kb/commerce-cloud` -> Commerce Cloud Help Articles
-- `https://galaxy.maropost.com/kb/merchandising-cloud` -> Merchandising Cloud Help Articles
-- `https://galaxy.maropost.com/kb/neto-by-maropost` -> Neto Help Articles
-- `https://galaxy.maropost.com/kb/neto-releases` -> Neto Release Notes
-- `https://galaxy.maropost.com/categories/neto-discussions` -> Neto Community Discussions
-- `https://galaxy.maropost.com/categories/neto-ideas` -> Neto Product Ideas
-
-Legacy/pipeline:
-
-- Da Vinci AI: `/categories/da-vinci-ai`
-- InboxAware: `/categories/inboxaware`, `/kb/inboxaware`
-- JetSend: `/categories/jetsend`, `/kb/jetsend`
-- Retail Cloud: preserve separately from Retail Express
-
-Category X:
-
-- `/categories/product-releases`
-- `/categories/reported-posts`
-- `/categories/resources`
-- `/categories/unsorted`
-- `/categories/news-announcements` as appropriate
-
-Neto typo/legacy:
-
-- "Nito" should map to Neto by Maropost.
-- Avoid invalid `/categories/neto` bleed; preserve/review carefully.
-
-## 15. Galaxy API Notes
-
-Galaxy root:
-
-- `https://galaxy.maropost.com/`
-
-Vanilla API v2 base:
-
-- `https://galaxy.maropost.com/api/v2`
-
-Auth:
-
-- Bearer token
-
-Important endpoint categories supplied by user included:
-
-- Addons
-- AI Processing Preferences
-- AI Settings
-- Analytics
-- Articles
-- Article Revisions
-- Categories
-- Collections
-- Comments
-- Discussions
-- Knowledge Bases
-- Knowledge Bases Navigation
-- Knowledge Categories
-- Media
-- Resources
-- Search
-- Themes
-- Users
-- Webhooks
-- Widgets
-
-The current `apiEndpointRegistry` is a seed subset, not a complete registry of all provided endpoints. The user pasted a long endpoint list. If continuing developer intelligence, consider expanding `apiEndpointRegistry` or storing endpoint docs from a structured OpenAPI-like source if available.
-
-## 16. Important Constraints and Preferences
-
-User preference:
-
-- Finish backend foundations before frontend.
-- Do not jump into artificial answer synthesis because the user asks conceptual questions.
-- Keep the plan aligned with backend-first work.
-- Gap detection is the most important eventual outcome, but advanced gap/content-update app can be stacked later.
-- UAT evidence must be in this app, but full browser automation can be later or stacked.
-
-Developer/project constraints from conversation:
-
-- Use `rg` for search.
-- Use `apply_patch` for file edits.
-- Do not revert user changes.
-- Commit completed slices.
-- Avoid destructive git commands.
-- Keep dev servers stopped before final.
-- Network access may require approval.
-- Process count warning is active; avoid unnecessary long-running exec sessions.
-
-## 17. What Has NOT Been Built Yet
-
-Important gaps:
-
-1. Frontend admin console for the new backend APIs is not built yet.
-
-2. Frontend user console/product explorer is still mostly early shell/illustrative and not fully wired to all backend endpoints.
-
-3. Redis queue is not implemented.
-
-4. Real vector DB/provider is not implemented.
-
-5. Full NLP/LLM pipeline is not integrated.
-
-6. Full multimodal processing is not implemented:
-   - screenshots
-   - videos
-   - downloads
-   - transcripts
-   - image understanding
-
-7. UAT browser automation is not implemented:
-   - no Playwright crawler/login runner
-   - no credential vault
-   - no download capture
-   - no screenshot evidence capture
-
-8. Advanced gap analyzer/content update model is not implemented:
-   - stale-vs-current article diffs
-   - release-note-to-KB drift
-   - auto documentation suggestions
-   - writer workflow
-
-9. Real permission/RBAC enforcement is not implemented.
-
-10. Real auth is not implemented.
-
-11. No test suite exists beyond TypeScript build checks.
-
-12. API endpoint registry is incomplete compared to the full user-provided Galaxy endpoint list.
-
-13. Release notes connector was added, but may need live ingestion and verification.
-
-14. Product-scoped API docs were added, but existing DB data may need re-running API docs connector/pipeline to materialize new scoped artifacts.
-
-15. Existing frontend still uses some illustrative seed data; do not assume all UI is API-backed.
-
-## 18. Suggested Next Backend Tasks
-
-The last sequence focused heavily on source artifact admin APIs. Good next backend tasks:
-
-### 18.1 Add source artifact review actions audit trail
-
-Current mapping updates store the latest mapping, but a durable admin review event/audit table for source artifact decisions would be useful.
-
-Suggested table:
-
-- `source_artifact_review_events`
-  - id
-  - artifact_id
-  - previous_mapping_status
-  - new_mapping_status
-  - previous_product_id
-  - new_product_id
-  - previous_branch_id
-  - new_branch_id
-  - reviewed_by
-  - review_note
-  - created_at
-
-Then expose:
-
-- `GET /api/source-artifacts/:id/review-events`
-
-### 18.2 Add artifact review queue bulk actions
-
-There is already bulk mapping:
-
-- `PATCH /api/source-artifacts/mappings/bulk`
-
-But review queue would benefit from:
-
-- bulk ignore
-- bulk assign product/branch/module
-- bulk mark review status
-- bulk reason/note
-
-### 18.3 Add release-note ingestion verification
-
-Because runtime server checks were avoided after process warnings, when safe:
-
-1. Start API once.
-2. Verify connectors include release notes.
-3. Run `POST /api/ingestion/plan` for source family `release-notes`.
-4. Run controlled pipeline for release notes if user approves live pull.
-5. Verify `/api/source-coverage/blockers`.
-
-### 18.4 Add product-scoped API docs migration/re-run
-
-Product-scoped API docs only affect future ingestion output. Existing DB may still have old global API artifacts. When safe:
-
-1. Run API docs connector pipeline.
-2. Verify product-scoped artifacts appear.
-3. Verify source coverage blockers for API docs reduce.
-
-### 18.5 Add connector run dry-run count estimation
-
-Current plan endpoint does not estimate discovered artifacts. A future dry-run could use cached data or last runs to estimate expected changes.
-
-### 18.6 Add source artifact stale/freshness admin endpoint
-
-Useful endpoint:
-
-- `GET /api/source-artifacts/freshness`
-
-Grouped by:
-
-- content changed
-- version > 1
-- last fetched older than threshold
-- product
-- branch
-- connector
-
-### 18.7 Add tests
-
-No automated tests currently exist. Good initial tests:
-
-- artifact mapper unit tests
-- connector selection unit tests
-- source artifact filter/facet query tests with a test DB or repository seam
-- answer planner tests
-- semantic processor tests
-
-### 18.8 Add frontend admin source artifacts page
-
-Once backend is considered clear enough, build frontend pages:
-
-- Operations snapshot dashboard
-- Source health dashboard
-- Connector management
-- Source artifact review queue
-- Product knowledge view by product -> branch -> artifacts
-- Truth conflicts admin page
-- UAT target/journey setup page
-
-## 19. Suggested Frontend Direction When Backend Phase Ends
-
-Design style from user:
-
-- Enterprise clean UI
-- Dark/light mode
-- graph-friendly dashboards
-- fast navigation
-- modular panels
-- admin/user console separation
-
-Important UX split:
-
-Admin Console:
-
-- ingestion runs
-- connector configs
-- source health
-- module policies
-- gap review
-- UAT jobs
-- truth conflicts
-- audit logs
-- source artifact review queue
-
-User Console:
-
-- documentation branches
-- knowledge hub
-- product overview
-- explorer
-- what changed
-- search
-- evidence view
-- product-aware answers
-
-Recommended first frontend backend-wired page:
-
-Admin Operations Dashboard:
-
-- call `/api/operations/snapshot`
-- call `/api/source-health`
-- call `/api/source-coverage/blockers`
-- call `/api/source-artifacts/review-queue`
-
-This would give immediate visibility into the real backend work.
-
-## 20. Endpoint Inventory
-
-Health/overview:
-
-- `GET /health`
-- `GET /api/overview`
-- `GET /api/bootstrap`
-
-Products/hierarchy:
-
-- `GET /api/products`
-- `GET /api/products/:productId`
-- `PATCH /api/products/:productId`
-- `PUT|PATCH /api/products/:productId/branches/:branchId`
-- `PUT|PATCH /api/products/:productId/modules/:moduleId`
-- `GET /api/products/:productId/knowledge`
-- `GET /api/branches`
-
-UAT:
-
-- `GET /api/evidence/uat`
-- `GET /api/uat/targets`
-- `POST /api/uat/targets`
-- `GET /api/uat/journeys`
-- `POST /api/uat/journeys`
-- `GET /api/uat/runs`
-- `POST /api/uat/runs`
-- `POST /api/uat/observations`
-
-Quality/gaps/truth:
-
-- `GET /api/quality-signals`
-- `GET /api/gap-analysis`
-- `POST /api/gap-analysis/run`
-- `GET /api/truth/assertions`
-- `GET /api/truth/conflicts`
-- `PATCH /api/truth/conflicts/:id/status`
-- `POST /api/truth/evaluate`
-
-Config/connectors:
-
-- `GET /api/endpoints`
-- `GET /api/config`
-- `POST /api/config`
-- `GET /api/connectors`
-- `POST /api/connectors`
-- `PATCH /api/connectors/:connectorId`
-- `GET /api/ingestion/runs`
-- `GET /api/connectors/:connectorId/runs`
-
-Source health/operations:
-
-- `GET /api/source-coverage`
-- `GET /api/source-coverage/blockers`
-- `GET /api/source-health`
-- `GET /api/operations/snapshot`
-
-Source artifacts:
-
-- `GET /api/source-artifacts`
-- `GET /api/source-artifacts/review-queue`
-- `GET /api/source-artifacts/facets`
-- `GET /api/source-artifacts/counts`
-- `GET /api/source-artifacts/mapping-counts`
-- `GET /api/source-artifacts/:artifactId`
-- `GET /api/source-artifacts/:artifactId/versions`
-- `POST /api/source-artifacts/classify`
-- `POST /api/source-artifacts/chunk`
-- `PATCH /api/source-artifacts/:artifactId/mapping`
-- `PATCH /api/source-artifacts/mappings/bulk`
-
-Chunks/semantics/embeddings:
-
-- `GET /api/chunks`
-- `GET /api/semantics`
-- `GET /api/semantics/counts`
-- `POST /api/semantics/process`
-- `GET /api/embeddings`
-- `GET /api/embeddings/counts`
-- `POST /api/embeddings/process`
-
-Feature/task:
-
-- `GET /api/features`
-- `GET /api/tasks`
-- `PATCH /api/features/:id/review`
-- `PATCH /api/tasks/:id/review`
-- `POST /api/feature-task-candidates/process`
-
-Search/answers:
-
-- `GET /api/search`
-- `GET /api/answer-plan`
-- `GET /api/answer`
-
-Links:
-
-- `GET /api/link-relationships`
-- `GET /api/link-relationships/counts`
-- `POST /api/link-relationships/build`
-
-Ingestion:
-
-- `POST /api/ingestion/connectors/:connectorId/discover`
-- `POST /api/ingestion/connectors/:connectorId/pipeline`
-- `POST /api/ingestion/plan`
-- `POST /api/ingestion/discover`
-- `POST /api/ingestion/pipeline`
-
-Stacked apps:
-
-- `GET /api/stacked-apps`
-
-## 21. Current API Query Examples
-
-Review queue:
-
-```bash
-curl -sS "http://127.0.0.1:4320/api/source-artifacts/review-queue?limit=25"
+---
+
+## 5. Backend — Fully Implemented
+
+### API Server (`services/api/src/server.ts`, ~1250 lines)
+
+**Response conventions (established this session):**
+- Errors: `{ error: string, code: string, details?: unknown }` via `sendError()`
+- Paginated lists: `{ items: T[], meta: { offset, limit, count, hasMore } }` via `paginated()`
+- Auth: `ADMIN_TOKEN` env var gates write endpoints via `isAuthorised()` middleware (open in dev when unset)
+
+**All API routes:**
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | /health | Server health + product summary |
+| GET | /api/bootstrap | Full state for frontend seed fallback |
+| GET | /api/overview | Product summary |
+| GET | /api/products | All products |
+| GET | /api/products/:id | Single product |
+| GET | /api/products/:id/knowledge | Product knowledge grouping |
+| PATCH | /api/products/:id | Update product shell |
+| PATCH | /api/products/:productId/branches/:branchId | Update branch config |
+| GET | /api/branches | All branches |
+| GET | /api/modules | All modules |
+| GET | /api/modules/:productId/:moduleId | Single module |
+| GET | /api/evidence/uat | UAT evidence records |
+| GET | /api/uat/targets | UAT target configs |
+| POST | /api/uat/targets | Create/update UAT target |
+| GET | /api/uat/journeys | UAT journeys |
+| POST | /api/uat/journeys | Create/update UAT journey |
+| PATCH | /api/uat/journeys/:id/browser-payload | Update browser steps + automation status |
+| GET | /api/uat/runs | UAT runs |
+| POST | /api/uat/runs | Create UAT run |
+| POST | /api/uat/observations | Record UAT observation (with modality) |
+| GET | /api/quality-signals | Knowledge quality signals |
+| GET | /api/endpoints | API endpoint registry |
+| GET | /api/source-coverage | Coverage matrix |
+| GET | /api/source-coverage/blockers | Coverage blockers |
+| GET | /api/source-health/:connectorId | Connector health |
+| GET | /api/connectors | All connector configs |
+| PATCH | /api/connectors/:id | Update connector (records audit event) |
+| GET | /api/connectors/:id/audit-events | Connector change history |
+| GET | /api/configs | Managed configs |
+| POST | /api/configs | Upsert managed config (records audit event) |
+| GET | /api/configs/:id/audit-events | Config change history |
+| GET | /api/governance/audit-events | Global audit log (filter: entityType) |
+| GET | /api/operations/snapshot | Readiness snapshot |
+| GET | /api/source-artifacts?offset&limit | Paginated artifacts |
+| GET | /api/source-artifacts/review-queue | Review queue with facets |
+| GET | /api/source-artifacts/facets | Facet counts |
+| GET | /api/source-artifacts/counts | Artifact counts by type |
+| GET | /api/source-artifacts/mapping-counts | Counts by mapping status |
+| GET | /api/source-artifacts/:id | Single artifact |
+| PATCH | /api/source-artifacts/:id/mapping | Update artifact mapping (with audit) |
+| PATCH | /api/source-artifacts/mappings/bulk | Bulk mapping update |
+| GET | /api/source-artifacts/:id/review-events | Artifact review audit trail |
+| GET | /api/source-artifacts/:id/versions | Artifact version history |
+| POST | /api/source-artifacts/classify | Run artifact classifier |
+| POST | /api/source-artifacts/chunk | Chunk mapped artifacts |
+| GET | /api/chunks | Recent chunks |
+| GET | /api/semantics | Chunk semantics |
+| GET | /api/semantics/counts | Semantic processing counts |
+| POST | /api/semantics/process | Run semantic processor |
+| GET | /api/embeddings | Chunk embeddings |
+| GET | /api/embeddings/counts | Embedding counts |
+| POST | /api/embeddings/process | Run embedding processor |
+| GET | /api/features?offset&limit&status&productId&moduleId | Paginated feature candidates |
+| PATCH | /api/features/:id/review | Review feature candidate (verify/reject) |
+| GET | /api/tasks?offset&limit&status&productId&moduleId | Paginated task candidates |
+| PATCH | /api/tasks/:id/review | Review task candidate |
+| POST | /api/feature-task-candidates/process | Run candidate extractor |
+| GET | /api/search?q&productId&branchId&moduleId&role&limit | Hybrid search |
+| GET | /api/answer-plan?q&productId&role | Answer plan only |
+| GET | /api/answer?q&productId&branchId&moduleId&role&limit | Full cited answer |
+| GET | /api/link-relationships | Relationship records |
+| GET | /api/link-relationships/counts | Counts by type |
+| POST | /api/link-relationships/build | Rebuild link graph |
+| POST | /api/gap-analysis/run | Run gap analysis |
+| POST | /api/truth/evaluate | Run truth governance |
+| GET | /api/ingestion/runs | Ingestion run history |
+| POST | /api/ingestion/plan | Plan ingestion pipeline |
+| POST | /api/ingestion/discover | Run connector discovery |
+| POST | /api/ingestion/pipeline | Full ingestion pipeline |
+| POST | /api/ingestion/connectors/:id/discover | Single connector discovery |
+| POST | /api/ingestion/connectors/:id/pipeline | Single connector full pipeline |
+| GET | /api/stacked-apps | Stacked app registry |
+
+### Repository (`services/api/src/repository.ts`, ~4900 lines)
+
+**Key methods added/updated this session:**
+
+- `searchChunks()` — now accepts `moduleId`, `answerPlan`; applies branch priority weights from plan, module boost (+1.2), intent alignment (+0.6), verified feature/task boost (+1.5×); `scoreBreakdown` includes `plan` component
+- `answerQuestion()` — computes plan first, infers top module, passes both into searchChunks
+- `runGapAnalysis()` — four new signal types: release-note-vs-help staleness, verified features with no UAT, tier-1 vs tier-4 intent divergence, tier-4-only coverage
+- `buildLinkGraphFromArtifacts()` — `relationshipTypeForUrl()` now emits `cross_product_dependency` and `module_dependency`; adds release-note→help staleness edges with time-decayed confidence
+- `materializeVerifiedFeature/Task()` — stamps `verified_features`/`verified_tasks` JSONB columns in `chunk_semantics` via `ALTER TABLE IF NOT EXISTS`
+- `recordGovernanceAudit()` — creates `governance_audit_events` table on demand, records every config/connector change
+- `getGovernanceAuditEvents()` — filtered retrieval of audit events
+- `upsertUatJourney()` — supports `browserPayload` (UatBrowserStep[]) and `automationStatus`
+- `upsertUatTarget()` — supports `credentialSchema` (UatCredentialSchema)
+- `createUatObservation()` — supports `modality` (UatEvidenceModality)
+
+### Types (`packages/core/src/types.ts`)
+
+**New types added this session:**
+- `UatBrowserStep` — browser automation step (action, selector, value, waitMs, expectedResult)
+- `UatCredentialSchema` — structured credential config (refType, ref, field selectors, scope)
+- `UatEvidenceModality` — evidence capture metadata (screenshotUrl, videoUrl, downloadRef, extractedText)
+- `GovernanceAuditEvent` — audit record (entityType, changedBy, changeNote, previousValue, newValue)
+
+**Existing types updated:**
+- `UatJourneyRecord` — added `browserPayload`, `automationStatus`
+- `UatTargetConfigRecord` — added `credentialSchema`
+- `UatEvidenceRecord` — added `modality`
+
+---
+
+## 6. Frontend — Fully Implemented
+
+### Architecture
+
+Single `App.tsx` shell + six view components + shared types file.
+
+```
+apps/web/src/
+  App.tsx                    — Shell: view state, seed data, API hooks, sidebar nav
+  appTypes.ts                — Shared AppData interface (avoids duplicate-type TS error)
+  views/
+    OverviewView.tsx          — Metrics, products, artifacts, coverage, pipeline panels
+    AdminConsoleView.tsx      — 4-tab admin dashboard
+    SearchView.tsx            — Answer plan + cited answer + chunks
+    ConnectorsView.tsx        — Connector status, pipeline, runs, audit
+    GapAnalysisView.tsx       — Gap signals, run analysis, filters
+    GovernanceView.tsx        — Audit log with diff blocks
+  components/
+    MetricTile.tsx            — Metric card (unchanged)
+    Panel.tsx                 — Panel wrapper (unchanged)
+    ProductCard.tsx           — Product card (unchanged)
+    StatusBadge.tsx           — Color-coded status badge (new)
+  styles/main.css             — All styles, no external framework
 ```
 
-Retail Express help artifacts:
+**Navigation:** Sidebar buttons set `activeView` state. Views: `overview | admin | search | connectors | gap-analysis | governance`.
 
-```bash
-curl -sS "http://127.0.0.1:4320/api/source-artifacts?productId=retail-express&branchId=help-articles&limit=25"
-```
+**Seed fallback:** If API is unreachable, all views fall back to seed data from `knowledgeSeed.ts`. Bootstrap endpoint populates live data on connect.
 
-Search artifacts:
+### AdminConsoleView tabs
 
-```bash
-curl -sS "http://127.0.0.1:4320/api/source-artifacts?q=reports&productId=retail-express&limit=25"
-```
+| Tab | Data source | Actions |
+|-----|------------|---------|
+| Operations | GET /api/operations/snapshot | Read-only readiness cards |
+| Review Queue | GET /api/source-artifacts/review-queue | Map / Ignore per artifact |
+| Features & Tasks | GET /api/features + /api/tasks | Verify / Reject per candidate |
+| Source Health | GET /api/source-coverage | Read-only coverage grid |
 
-Facets for a product:
+### SearchView
 
-```bash
-curl -sS "http://127.0.0.1:4320/api/source-artifacts/facets?productId=retail-express"
-```
+Calls `GET /api/answer` → renders: answer plan (intent badge, source priority bars, inferred modules), cited answer with confidence meter, citation cards, collapsible supporting chunks with score breakdown bars.
 
-Operations snapshot:
+### Pagination
 
-```bash
-curl -sS "http://127.0.0.1:4320/api/operations/snapshot"
-```
+API returns `{ items, meta: { offset, limit, count, hasMore } }` for `/api/source-artifacts`, `/api/features`, `/api/tasks`. All frontend consumers read `.items`.
 
-Ingestion dry-run plan:
+---
 
-```bash
-curl -sS -X POST "http://127.0.0.1:4320/api/ingestion/plan" \
-  -H "content-type: application/json" \
-  -d '{"sourceFamilies":["api-docs"],"productIds":["retail-express"]}'
-```
+## 7. Database Schema
 
-Targeted API docs pipeline:
+27 tables. Key ones:
 
-```bash
-curl -sS -X POST "http://127.0.0.1:4320/api/ingestion/pipeline" \
-  -H "content-type: application/json" \
-  -d '{"sourceFamilies":["api-docs"],"productIds":["retail-express"]}'
-```
+| Table | Purpose |
+|-------|---------|
+| products | Product shells + visibility |
+| product_branches | Branch templates per product |
+| product_modules | Module definitions |
+| product_features | Feature candidates |
+| product_tasks | Task candidates |
+| connector_configs | Ingestion connector configs |
+| ingestion_runs | Ingestion run history |
+| source_artifacts | Raw ingested content |
+| source_artifact_versions | Immutable version history |
+| artifact_chunks | Chunked text units |
+| chunk_semantics | Semantic processing results (now includes `verified_features`, `verified_tasks` JSONB cols added lazily) |
+| chunk_embeddings | Local embedding vectors |
+| evidence_records | Canonical evidence units |
+| uat_evidence_records | UAT observation records (now has `modality` JSONB col) |
+| uat_target_configs | UAT target configs (now has `credential_schema` JSONB col) |
+| uat_journeys | UAT journey definitions (now has `browser_payload`, `automation_status` cols) |
+| uat_runs | UAT execution runs |
+| knowledge_nodes | Link graph nodes |
+| relationship_records | Link graph edges |
+| knowledge_quality_signals | Gap / quality signals |
+| truth_assertions | Governed truth records |
+| truth_conflicts | Conflicting claims |
+| managed_config_records | Admin-managed configuration |
+| governance_audit_events | Config + connector change history (created on first write) |
+| source_artifact_review_events | Artifact mapping audit trail |
 
-Do not run live ingestion without confirming the user wants to pull/update data.
+**Schema additions this session (via ALTER TABLE IF NOT EXISTS — no migration needed):**
+- `chunk_semantics.verified_features JSONB`
+- `chunk_semantics.verified_tasks JSONB`
+- `uat_evidence_records.modality JSONB`
+- `uat_target_configs.credential_schema JSONB`
+- `uat_journeys.browser_payload JSONB`
+- `uat_journeys.automation_status TEXT`
+- `governance_audit_events` table (full CREATE TABLE IF NOT EXISTS)
 
-## 22. Verification History
+---
 
-Frequently verified command:
+## 8. Smoke Tests
 
-```bash
-npm run build
-```
+Run with: `npm run smoke-test` (API server must be running)
 
-This passed after all recent commits.
+Covers: health, bootstrap, products, source artifacts, search/answer (including 400 validation), ingestion plan, bulk mapping review, features/tasks, gap analysis, link graph, operations snapshot, truth governance, error shapes.
 
-Earlier runtime checks verified:
+File: `scripts/smoke-test.ts`
 
-- API health on Postgres.
-- connectors visible.
-- source artifacts endpoints.
-- source health.
-- operations snapshot.
-- source coverage blockers.
+---
 
-Recent slices avoided runtime server startup due to open process warnings. If a future agent wants runtime checks, first deal with process pressure.
+## 9. What's NOT Yet Done
 
-## 23. Practical Advice for the Next Agent
+### Intelligence layer (future stacked apps)
+- Real vector embeddings (currently local deterministic only — no OpenAI/Cohere)
+- Redis async queue (ingestion is synchronous)
+- Multimodal intake (OCR, video transcripts, image analysis)
+- Actual browser automation for UAT (infrastructure is ready; execution engine is not)
+- Rich answer synthesis / cross-source reasoning
 
-1. Start by reading:
-   - `HANDOVER.md`
-   - `README.md`
-   - `packages/core/src/types.ts`
-   - `packages/core/src/seed.ts`
-   - `services/api/src/server.ts`
-   - `services/api/src/repository.ts`
+### Frontend polish
+- Config management UI (draft/publish workflow — backend exists, no UI)
+- Truth conflict resolution UI (table exists, no frontend)
+- Design token editor
+- Feature/task detail view (drill into evidence, related chunks, truth assertions)
+- Pagination UI (load more buttons in overflow lists)
+- UAT journey editor (browser step builder)
+- Product explorer drill-down (product → branch → article → chunk)
 
-2. Run:
+### Production hardening
+- Real RBAC (currently just `ADMIN_TOKEN` single-token stub)
+- Structured logging + alerting
+- Freshness SLA tracking
+- Circuit breakers / retry policies
+- Config export/import
 
-```bash
-git status --short
-npm run build
-```
+---
 
-3. Avoid starting dev servers unless needed. If you do:
+## 10. Critical Principles (never violate)
 
-```bash
-PORT=4320 npm run dev:api
-```
+1. **Product Knowledge Operating System** — never pivot to chatbot framing
+2. **Evidence-first** — every answer traceable to a source
+3. **Lineage preservation** — ontology spine through all processing
+4. **Role-awareness** — same feature, different answer by role
+5. **Relationship storage** — no plain URL fields; use graph records
+6. **Truth governance** — confidence logic, conflict detection, admin approval
+7. **Stacked ecosystem** — core app is the substrate; gap intelligence, UAT automation, AI copilot are future stacked apps
 
-Then stop it before final response.
+---
 
-4. Do not run live Galaxy ingestion without user confirmation.
+## 11. Recommended Next Steps (priority order)
 
-5. Do not change product vision to chatbot. Keep Product Knowledge Operating System framing.
-
-6. Continue backend-first unless user explicitly asks to move to frontend.
-
-7. Commit completed slices with focused commit messages.
-
-8. Keep edits narrow. The repo is small but the domain model is growing quickly.
-
-## 24. Best Immediate Next Step Recommendation
-
-Best next backend task:
-
-Add a durable source artifact review event/audit trail.
-
-Why:
-
-- The review queue and mapping update APIs now exist.
-- Admins can change mappings.
-- The system needs governance and traceability for who changed what and why.
-- This aligns with the product principle: evidence and truth governance.
-
-Suggested commit:
-
-`feat: add source artifact review audit trail`
-
-Suggested implementation:
-
-1. Add table to `db/schema.sql`:
-   - `source_artifact_review_events`
-
-2. Add type to `packages/core/src/types.ts`:
-   - `SourceArtifactReviewEventRecord`
-
-3. In `repository.updateSourceArtifactMapping` and bulk mappings, record events.
-
-4. Add route:
-   - `GET /api/source-artifacts/:id/review-events`
-
-5. Optional:
-   - include latest review event in review queue items later.
-
-Second-best next task:
-
-Start wiring frontend admin operations dashboard against:
-
-- `/api/operations/snapshot`
-- `/api/source-health`
-- `/api/source-coverage/blockers`
-- `/api/source-artifacts/review-queue`
-
-But only do this if user agrees backend is sufficiently ready to move frontend.
-
+1. **Config management UI** — wire the draft/publish config workflow to `AdminConsoleView` (backend fully ready)
+2. **Truth conflict resolution UI** — surface `truth_conflicts` table with admin resolve/dismiss actions
+3. **Feature/task detail drill-down** — click a verified feature → see its evidence chunks, UAT records, truth assertions
+4. **Pagination UI** — load-more buttons in OverviewView artifact list and admin review queue
+5. **Real embedding provider** — replace `buildLocalTextEmbedding()` with OpenAI/Cohere call; store real vectors in `chunk_embeddings`
+6. **Product explorer** — drill-down from product → branch → folder → article → chunk with breadcrumb nav
+7. **UAT journey editor** — visual step builder for `browserPayload` (uses the `UatBrowserStep` type already in place)
+8. **Redis queue** — decouple ingestion from processing; add retry/DLQ

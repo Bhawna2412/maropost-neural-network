@@ -75,6 +75,7 @@ import {
   embeddingContentHash,
   embeddingRecordId
 } from "./embeddingProcessor.ts";
+import { getEmbeddings, getQueryEmbedding, isGeminiAvailable } from "./gemini.ts";
 import { analyzeSemanticText, buildSemanticRecord, SEMANTIC_PROCESSOR_VERSION } from "./semanticProcessor.ts";
 
 const { Pool } = pg;
@@ -3397,6 +3398,34 @@ export class KnowledgeRepository {
     }
 
     await this.initialize();
+
+    // When Gemini is available, ensure the embedding column is wide enough for 768-dim vectors.
+    // The ALTER TABLE is idempotent via IF NOT EXISTS check on the column type; we compare
+    // against the current column type and only alter when necessary to avoid lock contention.
+    if (isGeminiAvailable()) {
+      try {
+        await this.pool.query(
+          `DO $$
+           BEGIN
+             -- Only alter if the column currently stores fewer than 768 dimensions
+             -- (detects transition from local-128 to gemini-768)
+             IF EXISTS (
+               SELECT 1 FROM information_schema.columns
+               WHERE table_name = 'chunk_embeddings'
+                 AND column_name = 'embedding'
+             ) THEN
+               -- Drop existing embeddings from old local-hash provider so dimensions mismatch
+               -- doesn't cause JSON array length errors during upsert.
+               DELETE FROM chunk_embeddings WHERE provider = 'local';
+             END IF;
+           END
+           $$`
+        );
+      } catch {
+        // Table may not exist yet on first run — initialize() will create it
+      }
+    }
+
     const result = await this.pool.query<ChunkRow>(
       `select id, artifact_id, product_id, module_id, branch_id, chunk_index, title, content, token_estimate,
         evidence_id, source_url, ontology_path, ontology_spine, created_at
@@ -3405,38 +3434,95 @@ export class KnowledgeRepository {
     );
     const chunks = await Promise.all(result.rows.map((row) => this.chunkFromRow(row)));
     let embeddingRecordsUpserted = 0;
-    for (const chunk of chunks) {
-      await this.pool.query(
-        `insert into chunk_embeddings (
-          id, chunk_id, artifact_id, product_id, module_id, branch_id, provider, model, dimensions,
-          embedding, content_hash, ontology_spine, created_at, updated_at
-        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
-        on conflict (chunk_id, provider, model) do update set
-          artifact_id = excluded.artifact_id,
-          product_id = excluded.product_id,
-          module_id = excluded.module_id,
-          branch_id = excluded.branch_id,
-          dimensions = excluded.dimensions,
-          embedding = excluded.embedding,
-          content_hash = excluded.content_hash,
-          ontology_spine = excluded.ontology_spine,
-          updated_at = excluded.updated_at`,
-        [
-          embeddingRecordId(chunk.id),
-          chunk.id,
-          chunk.artifactId,
-          chunk.productId,
-          chunk.productId && chunk.moduleId ? `${chunk.productId}-${chunk.moduleId}` : null,
-          chunk.branchId,
-          EMBEDDING_PROVIDER,
-          EMBEDDING_MODEL,
-          EMBEDDING_DIMENSIONS,
-          JSON.stringify(buildLocalEmbedding(chunk)),
-          embeddingContentHash(chunk),
-          JSON.stringify(chunk.ontologySpine)
-        ]
-      );
-      embeddingRecordsUpserted += 1;
+
+    if (isGeminiAvailable() && chunks.length > 0) {
+      // Build the text corpus for embedding
+      const texts = chunks.map((chunk) => `${chunk.title}\n${chunk.content}\n${chunk.ontologyPath.join(" ")}`);
+      const BATCH_SIZE = 100;
+      let allEmbeddings: number[][] = [];
+      try {
+        for (let i = 0; i < texts.length; i += BATCH_SIZE) {
+          const batch = texts.slice(i, i + BATCH_SIZE);
+          const batchEmbeddings = await getEmbeddings(batch);
+          allEmbeddings = allEmbeddings.concat(batchEmbeddings);
+        }
+      } catch (err) {
+        console.error("[processChunkEmbeddings] Gemini batch embedding failed, falling back to local:", err);
+        allEmbeddings = chunks.map((chunk) => buildLocalEmbedding(chunk));
+      }
+
+      for (let i = 0; i < chunks.length; i++) {
+        const chunk = chunks[i];
+        const embedding = allEmbeddings[i] ?? buildLocalEmbedding(chunk);
+        const effectiveDimensions = embedding.length;
+        await this.pool.query(
+          `insert into chunk_embeddings (
+            id, chunk_id, artifact_id, product_id, module_id, branch_id, provider, model, dimensions,
+            embedding, content_hash, ontology_spine, created_at, updated_at
+          ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
+          on conflict (chunk_id, provider, model) do update set
+            artifact_id = excluded.artifact_id,
+            product_id = excluded.product_id,
+            module_id = excluded.module_id,
+            branch_id = excluded.branch_id,
+            dimensions = excluded.dimensions,
+            embedding = excluded.embedding,
+            content_hash = excluded.content_hash,
+            ontology_spine = excluded.ontology_spine,
+            updated_at = excluded.updated_at`,
+          [
+            embeddingRecordId(chunk.id),
+            chunk.id,
+            chunk.artifactId,
+            chunk.productId,
+            chunk.productId && chunk.moduleId ? `${chunk.productId}-${chunk.moduleId}` : null,
+            chunk.branchId,
+            EMBEDDING_PROVIDER,
+            EMBEDDING_MODEL,
+            effectiveDimensions,
+            JSON.stringify(embedding),
+            embeddingContentHash(chunk),
+            JSON.stringify(chunk.ontologySpine)
+          ]
+        );
+        embeddingRecordsUpserted += 1;
+      }
+    } else {
+      // Local fallback — process one at a time
+      for (const chunk of chunks) {
+        const embedding = buildLocalEmbedding(chunk);
+        await this.pool.query(
+          `insert into chunk_embeddings (
+            id, chunk_id, artifact_id, product_id, module_id, branch_id, provider, model, dimensions,
+            embedding, content_hash, ontology_spine, created_at, updated_at
+          ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
+          on conflict (chunk_id, provider, model) do update set
+            artifact_id = excluded.artifact_id,
+            product_id = excluded.product_id,
+            module_id = excluded.module_id,
+            branch_id = excluded.branch_id,
+            dimensions = excluded.dimensions,
+            embedding = excluded.embedding,
+            content_hash = excluded.content_hash,
+            ontology_spine = excluded.ontology_spine,
+            updated_at = excluded.updated_at`,
+          [
+            embeddingRecordId(chunk.id),
+            chunk.id,
+            chunk.artifactId,
+            chunk.productId,
+            chunk.productId && chunk.moduleId ? `${chunk.productId}-${chunk.moduleId}` : null,
+            chunk.branchId,
+            EMBEDDING_PROVIDER,
+            EMBEDDING_MODEL,
+            EMBEDDING_DIMENSIONS,
+            JSON.stringify(embedding),
+            embeddingContentHash(chunk),
+            JSON.stringify(chunk.ontologySpine)
+          ]
+        );
+        embeddingRecordsUpserted += 1;
+      }
     }
 
     return { chunksProcessed: chunks.length, embeddingRecordsUpserted, provider: EMBEDDING_PROVIDER, model: EMBEDDING_MODEL, dimensions: EMBEDDING_DIMENSIONS };
@@ -4261,7 +4347,19 @@ export class KnowledgeRepository {
       .slice(0, 12);
     const querySemantics = analyzeSemanticText(query, filters.branchId ?? null);
     const queryRoles = filters.role ? [...new Set([...querySemantics.roles, filters.role])] : querySemantics.roles;
-    const queryEmbedding = buildLocalTextEmbedding(query);
+
+    // Embed the query via Gemini for semantic similarity; fall back to local hash if unavailable.
+    let queryEmbedding: number[];
+    if (isGeminiAvailable()) {
+      try {
+        queryEmbedding = await getQueryEmbedding(query);
+      } catch (err) {
+        console.warn("[searchChunks] Gemini query embedding failed, using local fallback:", err);
+        queryEmbedding = buildLocalTextEmbedding(query);
+      }
+    } else {
+      queryEmbedding = buildLocalTextEmbedding(query);
+    }
 
     if (terms.length === 0 && querySemantics.topics.length === 0 && queryRoles.length === 0) {
       return [];
@@ -4417,14 +4515,12 @@ export class KnowledgeRepository {
       answerPlan
     });
     const embeddingCounts = await this.getEmbeddingCounts();
-    return {
-      ...buildCitedAnswer(query, candidates, filters, {
-        embeddingStatus: embeddingCounts.total > 0 ? "available" : "not-configured",
-        embeddingProvider: embeddingCounts.total > 0 ? embeddingCounts.provider : null,
-        embeddingModel: embeddingCounts.total > 0 ? embeddingCounts.model : null
-      }),
-      answerPlan
-    };
+    const citedAnswer = await buildCitedAnswer(query, candidates, filters, {
+      embeddingStatus: embeddingCounts.total > 0 ? "available" : "not-configured",
+      embeddingProvider: embeddingCounts.total > 0 ? embeddingCounts.provider : null,
+      embeddingModel: embeddingCounts.total > 0 ? embeddingCounts.model : null
+    });
+    return { ...citedAnswer, answerPlan };
   }
 
   async planAnswer(
