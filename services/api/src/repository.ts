@@ -168,8 +168,19 @@ const extractUrls = (value: unknown) => {
 
 const relationshipTypeForUrl = (url: string, artifact: SourceArtifactRecord, targetArtifact?: SourceArtifactRecord): RelationshipType => {
   const lowered = url.toLowerCase();
-  if (targetArtifact?.productId && artifact.productId && targetArtifact.productId !== artifact.productId) {
+  // cross-product dependency
+  if (targetArtifact && targetArtifact.productId && artifact.productId && targetArtifact.productId !== artifact.productId) {
     return "cross_product_dependency";
+  }
+  // module dependency (same product, different module)
+  if (
+    targetArtifact &&
+    targetArtifact.moduleId &&
+    artifact.moduleId &&
+    targetArtifact.productId === artifact.productId &&
+    targetArtifact.moduleId !== artifact.moduleId
+  ) {
+    return "module_dependency";
   }
   if (lowered.includes("release") || targetArtifact?.branchId === "release-notes") {
     return "release_note_reference";
@@ -179,9 +190,6 @@ const relationshipTypeForUrl = (url: string, artifact: SourceArtifactRecord, tar
   }
   if (lowered.includes("training") || lowered.includes("youtube") || lowered.includes("vimeo") || targetArtifact?.branchId === "training-videos") {
     return "training_reference";
-  }
-  if (targetArtifact?.moduleId && artifact.moduleId && targetArtifact.moduleId !== artifact.moduleId) {
-    return "module_dependency";
   }
   if (lowered.includes("/kb/articles/") || lowered.includes("/discussion/") || lowered.includes("/categories/")) {
     return "related_article";
@@ -246,6 +254,8 @@ type SemanticSearchRow = ChunkRow & {
   task_candidates: string[] | null;
   confidence: string | null;
   processor_version: string | null;
+  verified_features?: string[] | null;
+  verified_tasks?: string[] | null;
   embedding: number[] | null;
 };
 
@@ -2237,6 +2247,193 @@ export class KnowledgeRepository {
       });
     }
 
+    // 2a: release-note vs help-article staleness
+    const releaseNoteStaleness = await this.pool.query<{
+      product_id: ProductId;
+      release_note_date: Date;
+      help_article_count: string;
+      stale_help_count: string;
+    }>(
+      `select
+         rn.product_id,
+         max(rn.last_fetched_at) as release_note_date,
+         count(ha.id) as help_article_count,
+         count(ha.id) filter (where ha.last_fetched_at < max(rn.last_fetched_at) over (partition by rn.product_id)) as stale_help_count
+       from source_artifacts rn
+       join source_artifacts ha on ha.product_id = rn.product_id and ha.branch_id = 'help-articles'
+       where rn.branch_id = 'release-notes' and rn.product_id is not null
+       group by rn.product_id, ha.id, ha.last_fetched_at, rn.last_fetched_at`
+    );
+    // Aggregate by product
+    const rnStalenessMap = new Map<string, { productId: ProductId; releaseNoteDate: Date; staleCount: number; totalCount: number }>();
+    for (const row of releaseNoteStaleness.rows) {
+      const existing = rnStalenessMap.get(row.product_id);
+      if (!existing) {
+        rnStalenessMap.set(row.product_id, {
+          productId: row.product_id,
+          releaseNoteDate: row.release_note_date,
+          staleCount: Number(row.stale_help_count),
+          totalCount: Number(row.help_article_count)
+        });
+      } else {
+        existing.staleCount = Math.max(existing.staleCount, Number(row.stale_help_count));
+        existing.totalCount = Math.max(existing.totalCount, Number(row.help_article_count));
+      }
+    }
+    for (const [productId, data] of rnStalenessMap) {
+      if (!visibleProductIds.has(productId as ProductId) || data.staleCount === 0) {
+        continue;
+      }
+      const pct = data.totalCount > 0 ? Math.round((data.staleCount / data.totalCount) * 100) : 0;
+      const product = products.find((item) => item.id === productId);
+      signals.push({
+        id: stableId("gap", `${GAP_ANALYZER_VERSION}:rn-stale:${productId}`),
+        productId: productId as ProductId,
+        moduleId: null,
+        type: "stale-evidence-candidate",
+        severity: pct >= 50 ? "high" : "medium",
+        sourceCount: data.staleCount,
+        label: `${product?.label ?? productId}: ${data.staleCount} help articles predate latest release note (${pct}% potentially stale)`,
+        metadata: {
+          generatedBy: GAP_ANALYZER_VERSION,
+          gapKind: "release-note-vs-help-staleness",
+          releaseNoteDate: data.releaseNoteDate.toISOString(),
+          staleHelpCount: data.staleCount,
+          totalHelpCount: data.totalCount,
+          stalePercent: pct
+        },
+        createdAt: generatedAt
+      });
+    }
+
+    // 2b: verified features with no UAT evidence
+    const missingUatRows = await this.pool.query<{
+      product_id: ProductId;
+      module_id: string | null;
+      missing_count: string;
+    }>(
+      `select f.product_id, f.module_id, count(*) as missing_count
+       from product_features f
+       where f.status = 'verified'
+         and not exists (
+           select 1 from uat_evidence_records u
+           where u.product_id = f.product_id
+             and (u.module_id = f.module_id or f.module_id is null)
+         )
+       group by f.product_id, f.module_id`
+    );
+    for (const row of missingUatRows.rows.filter((row) => visibleProductIds.has(row.product_id))) {
+      const moduleId = row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null;
+      const product = products.find((item) => item.id === row.product_id);
+      signals.push({
+        id: stableId("gap", `${GAP_ANALYZER_VERSION}:no-uat:${row.product_id}:${moduleId ?? "root"}`),
+        productId: row.product_id,
+        moduleId,
+        type: "missing-coverage-candidate",
+        severity: Number(row.missing_count) >= 5 ? "high" : "medium",
+        sourceCount: Number(row.missing_count),
+        label: `${product?.label ?? row.product_id}${moduleId ? ` ${moduleId}` : ""}: ${row.missing_count} verified features have no UAT evidence`,
+        metadata: {
+          generatedBy: GAP_ANALYZER_VERSION,
+          gapKind: "verified-feature-no-uat",
+          missingCount: Number(row.missing_count),
+          moduleId: row.module_id
+        },
+        createdAt: generatedAt
+      });
+    }
+
+    // 2c: tier-1 vs tier-4 intent divergence per module
+    const intentDivergenceRows = await this.pool.query<{
+      product_id: ProductId;
+      module_id: string;
+      tier1_intents: string[];
+      tier4_intents: string[];
+    }>(
+      `select
+         c.product_id,
+         c.module_id,
+         array_agg(distinct i.intent) filter (where c.branch_id in ('help-articles','api-documentation','training-videos')) as tier1_intents,
+         array_agg(distinct i.intent) filter (where c.branch_id in ('community-discussions','product-ideas','resources-blogs')) as tier4_intents
+       from artifact_chunks c
+       cross join lateral jsonb_array_elements_text(
+         coalesce((select s.intents from chunk_semantics s where s.chunk_id = c.id order by s.created_at desc limit 1), '[]'::jsonb)
+       ) as i(intent)
+       where c.product_id is not null and c.module_id is not null
+       group by c.product_id, c.module_id
+       having
+         array_agg(distinct i.intent) filter (where c.branch_id in ('help-articles','api-documentation','training-videos')) is not null
+         and array_agg(distinct i.intent) filter (where c.branch_id in ('community-discussions','product-ideas','resources-blogs')) is not null`
+    );
+    for (const row of intentDivergenceRows.rows.filter((row) => visibleProductIds.has(row.product_id) && row.module_id)) {
+      const tier1 = new Set(row.tier1_intents ?? []);
+      const tier4 = new Set(row.tier4_intents ?? []);
+      const tier4OnlyIntents = [...tier4].filter((intent) => !tier1.has(intent));
+      if (tier4OnlyIntents.length < 2) {
+        continue; // only flag meaningful divergence
+      }
+      const moduleId = row.module_id.replace(`${row.product_id}-`, "");
+      const product = products.find((item) => item.id === row.product_id);
+      const module = product?.modules.find((m) => m.id === moduleId);
+      signals.push({
+        id: stableId("gap", `${GAP_ANALYZER_VERSION}:intent-diverge:${row.product_id}:${moduleId}`),
+        productId: row.product_id,
+        moduleId,
+        type: "low-confidence-answer",
+        severity: tier4OnlyIntents.length >= 3 ? "high" : "medium",
+        sourceCount: tier4OnlyIntents.length,
+        label: `${product?.label ?? row.product_id} ${module?.label ?? moduleId}: community intents diverge from official documentation`,
+        metadata: {
+          generatedBy: GAP_ANALYZER_VERSION,
+          gapKind: "tier1-tier4-intent-divergence",
+          tier1Intents: [...tier1],
+          tier4Intents: [...tier4],
+          tier4OnlyIntents,
+          divergenceCount: tier4OnlyIntents.length
+        },
+        createdAt: generatedAt
+      });
+    }
+
+    // 2d: modules that have tier-4 content but zero tier-1 chunks
+    const tier4OnlyRows = await this.pool.query<{
+      product_id: ProductId;
+      module_id: string;
+      tier4_count: string;
+      tier1_count: string;
+    }>(
+      `select product_id, module_id,
+         count(*) filter (where branch_id in ('community-discussions','product-ideas','resources-blogs')) as tier4_count,
+         count(*) filter (where branch_id in ('help-articles','api-documentation','training-videos','release-notes')) as tier1_count
+       from artifact_chunks
+       where product_id is not null and module_id is not null
+       group by product_id, module_id
+       having
+         count(*) filter (where branch_id in ('community-discussions','product-ideas','resources-blogs')) > 0
+         and count(*) filter (where branch_id in ('help-articles','api-documentation','training-videos','release-notes')) = 0`
+    );
+    for (const row of tier4OnlyRows.rows.filter((row) => visibleProductIds.has(row.product_id))) {
+      const moduleId = row.module_id.replace(`${row.product_id}-`, "");
+      const product = products.find((item) => item.id === row.product_id);
+      const module = product?.modules.find((m) => m.id === moduleId);
+      signals.push({
+        id: stableId("gap", `${GAP_ANALYZER_VERSION}:tier4-only:${row.product_id}:${moduleId}`),
+        productId: row.product_id,
+        moduleId,
+        type: "weak-evidence",
+        severity: Number(row.tier4_count) >= 10 ? "high" : "medium",
+        sourceCount: Number(row.tier4_count),
+        label: `${product?.label ?? row.product_id} ${module?.label ?? moduleId}: community-only coverage, no official documentation indexed`,
+        metadata: {
+          generatedBy: GAP_ANALYZER_VERSION,
+          gapKind: "tier4-only-coverage",
+          tier4Count: Number(row.tier4_count),
+          tier1Count: 0
+        },
+        createdAt: generatedAt
+      });
+    }
+
     for (const signal of signals) {
       await this.upsertQualitySignal(signal);
     }
@@ -3754,6 +3951,29 @@ export class KnowledgeRepository {
       await this.upsertKnowledgeNode(evidenceNodeId, "evidence", evidence.title, feature.productId, evidence);
       await this.upsertRelationship(evidenceNodeId, featureNodeId, "source_supports_claim", "admin", 0.9);
     }
+
+    // Stamp chunk semantics that already have this feature as a candidate
+    await this.pool.query(
+      `alter table chunk_semantics add column if not exists verified_features jsonb not null default '[]'::jsonb`
+    );
+    await this.pool.query(
+      `update chunk_semantics
+       set verified_features = (
+         select coalesce(
+           jsonb_agg(distinct elem) filter (where elem is not null),
+           '[]'::jsonb
+         )
+         from jsonb_array_elements_text(
+           verified_features || case
+             when feature_candidates @> $1::jsonb then $1::jsonb
+             else '[]'::jsonb
+           end
+         ) as elem
+       )
+       where feature_candidates @> $1::jsonb
+         and product_id = $2`,
+      [JSON.stringify([feature.label]), feature.productId]
+    );
   }
 
   private async materializeVerifiedTask(task: ProductTaskCandidateRecord) {
@@ -3787,6 +4007,29 @@ export class KnowledgeRepository {
       await this.upsertKnowledgeNode(evidenceNodeId, "evidence", evidence.title, task.productId, evidence);
       await this.upsertRelationship(evidenceNodeId, taskNodeId, "source_supports_claim", "admin", 0.9);
     }
+
+    // Stamp chunk semantics that already have this task as a candidate
+    await this.pool.query(
+      `alter table chunk_semantics add column if not exists verified_tasks jsonb not null default '[]'::jsonb`
+    );
+    await this.pool.query(
+      `update chunk_semantics
+       set verified_tasks = (
+         select coalesce(
+           jsonb_agg(distinct elem) filter (where elem is not null),
+           '[]'::jsonb
+         )
+         from jsonb_array_elements_text(
+           verified_tasks || case
+             when task_candidates @> $1::jsonb then $1::jsonb
+             else '[]'::jsonb
+           end
+         ) as elem
+       )
+       where task_candidates @> $1::jsonb
+         and product_id = $2`,
+      [JSON.stringify([task.label]), task.productId]
+    );
   }
 
   private async upsertKnowledgeNode(
@@ -3877,7 +4120,14 @@ export class KnowledgeRepository {
 
   async searchChunks(
     query: string,
-    filters: { productId?: ProductId | null; branchId?: BranchId | null; role?: UserRole | null; limit?: number } = {}
+    filters: {
+      productId?: ProductId | null;
+      branchId?: BranchId | null;
+      moduleId?: string | null;
+      role?: UserRole | null;
+      limit?: number;
+      answerPlan?: ProductAnswerPlanRecord | null;
+    } = {}
   ): Promise<SearchResultRecord[]> {
     if (!this.pool) {
       return [];
@@ -3909,12 +4159,19 @@ export class KnowledgeRepository {
       values.push(filters.branchId);
       conditions.push(`c.branch_id = $${values.length}`);
     }
+    if (filters.moduleId) {
+      const qualifiedModuleId = filters.productId
+        ? `${filters.productId}-${filters.moduleId}`
+        : filters.moduleId;
+      values.push(qualifiedModuleId);
+      conditions.push(`c.module_id = $${values.length}`);
+    }
     const where = conditions.length > 0 ? `where ${conditions.join(" and ")}` : "";
     const result = await this.pool.query<SemanticSearchRow>(
       `select c.id, c.artifact_id, c.product_id, c.module_id, c.branch_id, c.chunk_index, c.title, c.content,
         c.token_estimate, c.evidence_id, c.source_url, c.ontology_path, c.ontology_spine, c.created_at,
         s.id as semantic_id, s.intents, s.topics, s.entities, s.roles, s.feature_candidates, s.task_candidates,
-        s.confidence, s.processor_version,
+        s.confidence, s.processor_version, s.verified_features, s.verified_tasks,
         e.embedding
        from artifact_chunks c
        left join chunk_semantics s on s.chunk_id = c.id and s.processor_version = $1
@@ -3947,20 +4204,48 @@ export class KnowledgeRepository {
           .filter((value) => entityTerms.some((term) => value.toLowerCase().includes(term)) || terms.some((term) => value.toLowerCase().includes(term)));
         const candidateHaystack = [...featureCandidates, ...taskCandidates].join(" ").toLowerCase();
         const candidateHits = terms.filter((term) => candidateHaystack.includes(term)).length;
+
+        // Boost for verified features/tasks matching query terms
+        const verifiedFeatures: string[] = (row as SemanticSearchRow & { verified_features?: string[] }).verified_features ?? [];
+        const verifiedTasks: string[] = (row as SemanticSearchRow & { verified_tasks?: string[] }).verified_tasks ?? [];
+        const verifiedHaystack = [...verifiedFeatures, ...verifiedTasks].join(" ").toLowerCase();
+        const verifiedHits = terms.filter((term) => verifiedHaystack.includes(term)).length;
+
         const textScore = matchedTerms.length + titleHits * 1.5 + pathHits * 0.75;
         const semanticScore =
           matchedTopics.length * 1.8 +
           matchedIntents.length * 1.1 +
           matchedRoles.length * 1.4 +
           matchedEntities.length * 1.25 +
-          candidateHits * 0.8;
+          candidateHits * 0.8 +
+          verifiedHits * 1.5;
         const relevanceHits = matchedTerms.length + matchedTopics.length + matchedIntents.length + matchedEntities.length + candidateHits;
         const embeddingScore = row.embedding ? Math.max(0, dotProduct(queryEmbedding, row.embedding)) * 1.2 : 0;
         const ontologyScore = (filters.productId && chunk.productId === filters.productId ? 1 : 0) + (filters.branchId && chunk.branchId === filters.branchId ? 0.75 : 0);
         const confidenceScore = Number(row.confidence ?? 0) * 0.6;
+
+        // Plan-driven scoring: apply answer plan's source priorities and inferred modules
+        let planScore = 0;
+        if (filters.answerPlan) {
+          const branchPriority = filters.answerPlan.sourcePriorities.find((p) => p.branchId === chunk.branchId);
+          if (branchPriority) {
+            planScore += branchPriority.weight * 1.5;
+          }
+          const moduleMatch = filters.answerPlan.inferredModules.some(
+            (m) => chunk.moduleId && (chunk.moduleId === m.id || chunk.moduleId.endsWith(`-${m.id}`))
+          );
+          if (moduleMatch) {
+            planScore += 1.2;
+          }
+          // Intent alignment: if chunk's semantic intents overlap with plan intent keyword
+          const planIntentKeyword = filters.answerPlan.intent.replace(/-/g, " ");
+          if (semanticIntents.some((intent) => intent.includes(planIntentKeyword) || planIntentKeyword.includes(intent))) {
+            planScore += 0.6;
+          }
+        }
         return {
           chunk,
-          score: Number((textScore + semanticScore + embeddingScore + ontologyScore + confidenceScore).toFixed(4)),
+          score: Number((textScore + semanticScore + embeddingScore + ontologyScore + confidenceScore + planScore).toFixed(4)),
           matchedTerms,
           semantic: row.semantic_id
             ? {
@@ -3983,7 +4268,8 @@ export class KnowledgeRepository {
             semantic: Number(semanticScore.toFixed(4)),
             embedding: Number(embeddingScore.toFixed(4)),
             ontology: Number(ontologyScore.toFixed(4)),
-            confidence: Number(confidenceScore.toFixed(4))
+            confidence: Number(confidenceScore.toFixed(4)),
+            plan: Number(planScore.toFixed(4))
           },
           relevanceHits
         };
@@ -3996,10 +4282,22 @@ export class KnowledgeRepository {
 
   async answerQuestion(
     query: string,
-    filters: { productId?: ProductId | null; branchId?: BranchId | null; role?: UserRole | null; limit?: number } = {}
+    filters: {
+      productId?: ProductId | null;
+      branchId?: BranchId | null;
+      moduleId?: string | null;
+      role?: UserRole | null;
+      limit?: number;
+    } = {}
   ): Promise<ProductAnswerRecord> {
     const answerPlan = await this.planAnswer(query, filters);
-    const candidates = await this.searchChunks(query, { ...filters, limit: Math.max(filters.limit ?? 8, 8) });
+    const inferredModuleId = answerPlan.inferredModules[0]?.id ?? null;
+    const candidates = await this.searchChunks(query, {
+      ...filters,
+      moduleId: filters.moduleId ?? inferredModuleId,
+      limit: Math.max(filters.limit ?? 8, 8),
+      answerPlan
+    });
     const embeddingCounts = await this.getEmbeddingCounts();
     return {
       ...buildCitedAnswer(query, candidates, filters, {
@@ -4448,6 +4746,41 @@ export class KnowledgeRepository {
           targetArtifact ? 0.8 : 0.55
         );
       }
+    }
+
+    // Release-note → help-article staleness relationships
+    const rnRows = await this.pool.query<{
+      rn_id: string;
+      ha_id: string;
+      product_id: ProductId;
+      rn_fetched: Date;
+      ha_fetched: Date;
+    }>(
+      `select rn.id as rn_id, ha.id as ha_id, rn.product_id,
+              rn.last_fetched_at as rn_fetched, ha.last_fetched_at as ha_fetched
+       from source_artifacts rn
+       join source_artifacts ha on ha.product_id = rn.product_id
+         and ha.branch_id = 'help-articles'
+         and ha.mapping_status != 'ignored'
+       where rn.branch_id = 'release-notes'
+         and rn.product_id is not null
+         and rn.last_fetched_at is not null
+         and ha.last_fetched_at is not null
+         and rn.last_fetched_at > ha.last_fetched_at
+       limit 2000`
+    );
+    for (const row of rnRows.rows) {
+      const daysDelta = (row.rn_fetched.getTime() - row.ha_fetched.getTime()) / (1000 * 60 * 60 * 24);
+      // Confidence decreases with staleness: 90 days stale → 0.3, 30 days → 0.7
+      const stalenessConfidence = Math.max(0.2, Math.min(0.85, 1 - daysDelta / 130));
+      await upsertRelationship(
+        `source-artifact-${row.rn_id}`,
+        `source-artifact-${row.ha_id}`,
+        "release_note_reference",
+        "parser",
+        stalenessConfidence
+      );
+      relationshipsUpserted += 1;
     }
 
     return { artifactsProcessed: artifacts.length, nodesUpserted, relationshipsUpserted };
