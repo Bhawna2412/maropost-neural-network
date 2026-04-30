@@ -25,6 +25,10 @@ const port = Number.parseInt(process.env.PORT ?? "4310", 10);
 const repository = new KnowledgeRepository();
 const galaxyClient = new GalaxyClient();
 
+// ---------------------------------------------------------------------------
+// Response helpers
+// ---------------------------------------------------------------------------
+
 const sendJson = (response: import("node:http").ServerResponse, status: number, payload: unknown) => {
   response.writeHead(status, {
     "Access-Control-Allow-Origin": "*",
@@ -33,6 +37,53 @@ const sendJson = (response: import("node:http").ServerResponse, status: number, 
     "Content-Type": "application/json; charset=utf-8"
   });
   response.end(JSON.stringify(payload, null, 2));
+};
+
+/** Standardised error envelope: { error, code, details? } */
+const sendError = (
+  response: import("node:http").ServerResponse,
+  status: number,
+  code: string,
+  message: string,
+  details?: unknown
+) => {
+  sendJson(response, status, { error: message, code, ...(details !== undefined ? { details } : {}) });
+};
+
+/** Wrap a list result with pagination metadata */
+const paginated = <T>(items: T[], offset: number, limit: number) => ({
+  items,
+  meta: {
+    offset,
+    limit,
+    count: items.length,
+    hasMore: items.length >= limit
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Auth placeholder
+// ---------------------------------------------------------------------------
+
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN ?? null;
+
+/**
+ * Returns true if the request is authorised.
+ * When ADMIN_TOKEN is not set, all requests are permitted (dev mode).
+ * When set, write-mutating methods (POST / PATCH / PUT / DELETE) require
+ * the header: Authorization: Bearer <ADMIN_TOKEN>
+ */
+const isAuthorised = (request: import("node:http").IncomingMessage): boolean => {
+  if (!ADMIN_TOKEN) {
+    return true; // open in dev — set ADMIN_TOKEN env var to enable enforcement
+  }
+  const method = request.method ?? "GET";
+  if (method === "GET" || method === "OPTIONS" || method === "HEAD") {
+    return true; // reads are public
+  }
+  const authHeader = request.headers.authorization ?? "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
+  return token === ADMIN_TOKEN;
 };
 
 const readJsonBody = async (request: import("node:http").IncomingMessage): Promise<Record<string, unknown>> =>
@@ -336,12 +387,17 @@ const buildIngestionPipelinePlan = (connectors: ConnectorConfigRecord[], body: R
 
 const handleRequest = async (request: import("node:http").IncomingMessage, response: import("node:http").ServerResponse) => {
   if (!request.url || !request.method) {
-    sendJson(response, 400, { error: "Bad request" });
+    sendError(response, 400, "BAD_REQUEST", "Bad request");
     return;
   }
 
   if (request.method === "OPTIONS") {
     sendJson(response, 204, null);
+    return;
+  }
+
+  if (!isAuthorised(request)) {
+    sendError(response, 401, "UNAUTHORIZED", "Valid Authorization: Bearer <token> header required for write operations");
     return;
   }
 
@@ -749,28 +805,18 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
   }
 
   if (path === "/api/source-artifacts" && request.method === "GET") {
-    sendJson(
-      response,
-      200,
-      await repository.getSourceArtifacts({
-        ...sourceArtifactFiltersFromUrl(url),
-        offset: Number.parseInt(url.searchParams.get("offset") ?? "0", 10),
-        limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
-      })
-    );
+    const offset = Number.parseInt(url.searchParams.get("offset") ?? "0", 10);
+    const limit = Number.parseInt(url.searchParams.get("limit") ?? "50", 10);
+    const items = await repository.getSourceArtifacts({ ...sourceArtifactFiltersFromUrl(url), offset, limit });
+    sendJson(response, 200, paginated(items, offset, limit));
     return;
   }
 
   if (path === "/api/source-artifacts/review-queue" && request.method === "GET") {
-    sendJson(
-      response,
-      200,
-      await repository.getSourceArtifactReviewQueue({
-        ...sourceArtifactFiltersFromUrl(url),
-        offset: Number.parseInt(url.searchParams.get("offset") ?? "0", 10),
-        limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
-      })
-    );
+    const offset = Number.parseInt(url.searchParams.get("offset") ?? "0", 10);
+    const limit = Number.parseInt(url.searchParams.get("limit") ?? "50", 10);
+    // getSourceArtifactReviewQueue already returns { items, total, offset, limit, facets, ... }
+    sendJson(response, 200, await repository.getSourceArtifactReviewQueue({ ...sourceArtifactFiltersFromUrl(url), offset, limit }));
     return;
   }
 
@@ -836,30 +882,28 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
   }
 
   if (path === "/api/features" && request.method === "GET") {
-    sendJson(
-      response,
-      200,
-      await repository.getFeatureCandidates({
-        productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
-        moduleId: url.searchParams.get("moduleId"),
-        status: url.searchParams.get("status") as "candidate" | "verified" | "rejected" | null,
-        limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
-      })
-    );
+    const offset = Number.parseInt(url.searchParams.get("offset") ?? "0", 10);
+    const limit = Number.parseInt(url.searchParams.get("limit") ?? "50", 10);
+    const items = await repository.getFeatureCandidates({
+      productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
+      moduleId: url.searchParams.get("moduleId"),
+      status: url.searchParams.get("status") as "candidate" | "verified" | "rejected" | null,
+      limit
+    });
+    sendJson(response, 200, paginated(items, offset, limit));
     return;
   }
 
   if (path === "/api/tasks" && request.method === "GET") {
-    sendJson(
-      response,
-      200,
-      await repository.getTaskCandidates({
-        productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
-        moduleId: url.searchParams.get("moduleId"),
-        status: url.searchParams.get("status") as "candidate" | "verified" | "rejected" | null,
-        limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
-      })
-    );
+    const offset = Number.parseInt(url.searchParams.get("offset") ?? "0", 10);
+    const limit = Number.parseInt(url.searchParams.get("limit") ?? "50", 10);
+    const items = await repository.getTaskCandidates({
+      productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
+      moduleId: url.searchParams.get("moduleId"),
+      status: url.searchParams.get("status") as "candidate" | "verified" | "rejected" | null,
+      limit
+    });
+    sendJson(response, 200, paginated(items, offset, limit));
     return;
   }
 
@@ -888,12 +932,18 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
   }
 
   if (path === "/api/search" && request.method === "GET") {
+    const q = url.searchParams.get("q") ?? "";
+    if (!q.trim()) {
+      sendError(response, 400, "MISSING_QUERY", "Query parameter 'q' is required");
+      return;
+    }
     sendJson(
       response,
       200,
-      await repository.searchChunks(url.searchParams.get("q") ?? "", {
+      await repository.searchChunks(q, {
         productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
         branchId: url.searchParams.get("branchId") as BranchId | null,
+        moduleId: url.searchParams.get("moduleId"),
         role: url.searchParams.get("role") as UserRole | null,
         limit: Number.parseInt(url.searchParams.get("limit") ?? "10", 10)
       })
@@ -902,10 +952,15 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
   }
 
   if (path === "/api/answer-plan" && request.method === "GET") {
+    const q = url.searchParams.get("q") ?? "";
+    if (!q.trim()) {
+      sendError(response, 400, "MISSING_QUERY", "Query parameter 'q' is required");
+      return;
+    }
     sendJson(
       response,
       200,
-      await repository.planAnswer(url.searchParams.get("q") ?? "", {
+      await repository.planAnswer(q, {
         productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
         role: url.searchParams.get("role") as UserRole | null,
         limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
@@ -915,12 +970,18 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
   }
 
   if (path === "/api/answer" && request.method === "GET") {
+    const q = url.searchParams.get("q") ?? "";
+    if (!q.trim()) {
+      sendError(response, 400, "MISSING_QUERY", "Query parameter 'q' is required");
+      return;
+    }
     sendJson(
       response,
       200,
-      await repository.answerQuestion(url.searchParams.get("q") ?? "", {
+      await repository.answerQuestion(q, {
         productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
         branchId: url.searchParams.get("branchId") as BranchId | null,
+        moduleId: url.searchParams.get("moduleId"),
         role: url.searchParams.get("role") as UserRole | null,
         limit: Number.parseInt(url.searchParams.get("limit") ?? "8", 10)
       })
@@ -1141,12 +1202,13 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
-  sendJson(response, 404, { error: "Route not found", path });
+  sendError(response, 404, "ROUTE_NOT_FOUND", `Route not found: ${request.method} ${path}`);
 };
 
 const server = createServer((request, response) => {
   handleRequest(request, response).catch((error: unknown) => {
-    sendJson(response, 500, { error: error instanceof Error ? error.message : "Internal server error" });
+    const message = error instanceof Error ? error.message : "Internal server error";
+    sendError(response, 500, "INTERNAL_ERROR", message);
   });
 });
 
