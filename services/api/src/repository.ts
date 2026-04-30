@@ -259,6 +259,16 @@ type SourceArtifactFilters = {
   moduleId?: string | null;
 };
 
+const sourceArtifactSortColumns = {
+  lastFetchedAt: "last_fetched_at",
+  discoveredAt: "discovered_at",
+  title: "title",
+  mappingStatus: "mapping_status",
+  mappingConfidence: "mapping_confidence",
+  artifactVersion: "artifact_version",
+  sourceFamily: "source_family"
+} as const;
+
 const dotProduct = (left: number[], right: number[]) =>
   left.reduce((sum, value, index) => sum + value * (right[index] ?? 0), 0);
 
@@ -1175,6 +1185,8 @@ export class KnowledgeRepository {
     branchId?: BranchId | null;
     moduleId?: string | null;
     q?: string | null;
+    sortBy?: keyof typeof sourceArtifactSortColumns | null;
+    sortDirection?: "asc" | "desc" | null;
     offset?: number;
     limit?: number;
   } = {}): Promise<SourceArtifactRecord[]> {
@@ -1188,6 +1200,9 @@ export class KnowledgeRepository {
     const limitIndex = values.length;
     values.push(Math.max(filters.offset ?? 0, 0));
     const offsetIndex = values.length;
+    const sortColumn = sourceArtifactSortColumns[filters.sortBy ?? "lastFetchedAt"] ?? sourceArtifactSortColumns.lastFetchedAt;
+    const sortDirection = filters.sortDirection === "asc" ? "asc" : "desc";
+    const titleDirection = sortDirection === "asc" ? "asc" : "desc";
 
     const result = await this.pool.query<{
       id: string;
@@ -1217,7 +1232,7 @@ export class KnowledgeRepository {
         source_url, title, artifact_type, raw, content_hash, artifact_version, content_changed_at, ontology_spine, discovered_at, last_fetched_at
        from source_artifacts
        ${where}
-       order by last_fetched_at desc, title asc
+       order by ${sortColumn} ${sortDirection} nulls last, title ${titleDirection}
        limit $${limitIndex}
        offset $${offsetIndex}`,
       values

@@ -124,7 +124,9 @@ const sourceArtifactFiltersFromUrl = (url: URL) => ({
   sourceFamily: url.searchParams.get("sourceFamily") as SourceArtifactRecord["sourceFamily"] | null,
   productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
   branchId: url.searchParams.get("branchId") as BranchId | null,
-  moduleId: url.searchParams.get("moduleId")
+  moduleId: url.searchParams.get("moduleId"),
+  sortBy: url.searchParams.get("sortBy") as "lastFetchedAt" | "discoveredAt" | "title" | "mappingStatus" | "mappingConfidence" | "artifactVersion" | "sourceFamily" | null,
+  sortDirection: url.searchParams.get("sortDirection") as "asc" | "desc" | null
 });
 
 const productSummary = async () => {

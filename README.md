@@ -28,6 +28,7 @@ This implementation adds:
 - Filterable source artifact API by connector, source family, product, branch, module, mapping scope, and mapping status.
 - Source artifact facet counts for admin filtering across type, status, scope, source family, product, branch, and connector.
 - Source artifact text search and offset pagination for admin review tables.
+- Source artifact sorting by fetched date, discovered date, title, mapping status, confidence, version, and source family.
 - Docker Compose Postgres for local development.
 
 ## Run Locally
