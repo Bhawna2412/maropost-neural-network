@@ -761,6 +761,19 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  if (path === "/api/source-artifacts/review-queue" && request.method === "GET") {
+    sendJson(
+      response,
+      200,
+      await repository.getSourceArtifactReviewQueue({
+        ...sourceArtifactFiltersFromUrl(url),
+        offset: Number.parseInt(url.searchParams.get("offset") ?? "0", 10),
+        limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
+      })
+    );
+    return;
+  }
+
   if (path === "/api/source-artifacts/facets" && request.method === "GET") {
     sendJson(response, 200, await repository.getSourceArtifactFacetCounts(sourceArtifactFiltersFromUrl(url)));
     return;

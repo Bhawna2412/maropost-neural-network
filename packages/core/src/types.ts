@@ -355,6 +355,16 @@ export interface SourceArtifactFacetCountsRecord {
   byConnector: Record<string, number>;
 }
 
+export interface SourceArtifactReviewQueueRecord {
+  generatedAt: string;
+  total: number;
+  offset: number;
+  limit: number;
+  items: SourceArtifactRecord[];
+  facets: SourceArtifactFacetCountsRecord;
+  defaultStatuses: SourceArtifactRecord["mappingStatus"][];
+}
+
 export interface OntologySpine {
   root: "Maropost";
   product: { id: ProductId; label: string } | null;

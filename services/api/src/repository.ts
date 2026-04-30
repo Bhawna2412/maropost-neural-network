@@ -44,6 +44,7 @@ import type {
   SourceHealthRecord,
   SourceArtifactRecord,
   SourceArtifactFacetCountsRecord,
+  SourceArtifactReviewQueueRecord,
   SourceArtifactVersionRecord,
   ArtifactMappingResult,
   RelationshipType,
@@ -251,12 +252,21 @@ type SourceArtifactFilters = {
   q?: string | null;
   artifactType?: string | null;
   mappingStatus?: SourceArtifactRecord["mappingStatus"] | null;
+  mappingStatuses?: SourceArtifactRecord["mappingStatus"][] | null;
   mappingScope?: SourceArtifactRecord["mappingScope"] | null;
   connectorId?: string | null;
   sourceFamily?: SourceFamily | null;
   productId?: ProductId | null;
   branchId?: BranchId | null;
   moduleId?: string | null;
+};
+
+type SourceArtifactListFilters = SourceArtifactFilters & {
+  mappingStatuses?: SourceArtifactRecord["mappingStatus"][] | null;
+  sortBy?: keyof typeof sourceArtifactSortColumns | null;
+  sortDirection?: "asc" | "desc" | null;
+  offset?: number;
+  limit?: number;
 };
 
 const sourceArtifactSortColumns = {
@@ -1190,6 +1200,10 @@ export class KnowledgeRepository {
     offset?: number;
     limit?: number;
   } = {}): Promise<SourceArtifactRecord[]> {
+    return this.getSourceArtifactsByFilters(filters);
+  }
+
+  private async getSourceArtifactsByFilters(filters: SourceArtifactListFilters = {}): Promise<SourceArtifactRecord[]> {
     if (!this.pool) {
       return [];
     }
@@ -1286,6 +1300,10 @@ export class KnowledgeRepository {
     if (filters.mappingStatus) {
       values.push(filters.mappingStatus);
       conditions.push(`mapping_status = $${values.length}`);
+    }
+    if (filters.mappingStatuses && filters.mappingStatuses.length > 0) {
+      values.push(filters.mappingStatuses);
+      conditions.push(`mapping_status = any($${values.length})`);
     }
     if (filters.mappingScope) {
       values.push(filters.mappingScope);
@@ -1525,6 +1543,29 @@ export class KnowledgeRepository {
       byProduct: await countBy("product_id"),
       byBranch: await countBy("branch_id"),
       byConnector: await countBy("connector_id")
+    };
+  }
+
+  async getSourceArtifactReviewQueue(filters: SourceArtifactListFilters = {}): Promise<SourceArtifactReviewQueueRecord> {
+    const defaultStatuses: SourceArtifactRecord["mappingStatus"][] = ["needs-review", "unmapped"];
+    const queueFilters: SourceArtifactListFilters = {
+      ...filters,
+      mappingStatus: null,
+      mappingStatuses: filters.mappingStatuses?.length ? filters.mappingStatuses : defaultStatuses,
+      sortBy: filters.sortBy ?? "mappingConfidence",
+      sortDirection: filters.sortDirection ?? "asc",
+      limit: Math.min(Math.max(filters.limit ?? 50, 1), 250),
+      offset: Math.max(filters.offset ?? 0, 0)
+    };
+    const facets = await this.getSourceArtifactFacetCounts(queueFilters);
+    return {
+      generatedAt: new Date().toISOString(),
+      total: facets.total,
+      offset: queueFilters.offset ?? 0,
+      limit: queueFilters.limit ?? 50,
+      items: await this.getSourceArtifactsByFilters(queueFilters),
+      facets,
+      defaultStatuses
     };
   }
 
