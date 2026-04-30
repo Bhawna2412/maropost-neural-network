@@ -116,6 +116,7 @@ const mappingResultFromBody = (
 };
 
 const sourceArtifactFiltersFromUrl = (url: URL) => ({
+  q: url.searchParams.get("q"),
   artifactType: url.searchParams.get("artifactType"),
   mappingStatus: url.searchParams.get("mappingStatus") as SourceArtifactRecord["mappingStatus"] | null,
   mappingScope: url.searchParams.get("mappingScope") as SourceArtifactRecord["mappingScope"] | null,
@@ -751,6 +752,7 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       200,
       await repository.getSourceArtifacts({
         ...sourceArtifactFiltersFromUrl(url),
+        offset: Number.parseInt(url.searchParams.get("offset") ?? "0", 10),
         limit: Number.parseInt(url.searchParams.get("limit") ?? "50", 10)
       })
     );

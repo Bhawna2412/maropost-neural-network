@@ -248,6 +248,7 @@ type SemanticSearchRow = ChunkRow & {
 };
 
 type SourceArtifactFilters = {
+  q?: string | null;
   artifactType?: string | null;
   mappingStatus?: SourceArtifactRecord["mappingStatus"] | null;
   mappingScope?: SourceArtifactRecord["mappingScope"] | null;
@@ -1173,6 +1174,8 @@ export class KnowledgeRepository {
     productId?: ProductId | null;
     branchId?: BranchId | null;
     moduleId?: string | null;
+    q?: string | null;
+    offset?: number;
     limit?: number;
   } = {}): Promise<SourceArtifactRecord[]> {
     if (!this.pool) {
@@ -1180,52 +1183,11 @@ export class KnowledgeRepository {
     }
 
     await this.initialize();
-    const conditions: string[] = [];
-    const values: unknown[] = [];
-
-    if (filters.artifactType) {
-      values.push(filters.artifactType);
-      conditions.push(`artifact_type = $${values.length}`);
-    }
-
-    if (filters.mappingStatus) {
-      values.push(filters.mappingStatus);
-      conditions.push(`mapping_status = $${values.length}`);
-    }
-
-    if (filters.mappingScope) {
-      values.push(filters.mappingScope);
-      conditions.push(`mapping_scope = $${values.length}`);
-    }
-
-    if (filters.connectorId) {
-      values.push(filters.connectorId);
-      conditions.push(`connector_id = $${values.length}`);
-    }
-
-    if (filters.sourceFamily) {
-      values.push(filters.sourceFamily);
-      conditions.push(`source_family = $${values.length}`);
-    }
-
-    if (filters.productId) {
-      values.push(filters.productId);
-      conditions.push(`product_id = $${values.length}`);
-    }
-
-    if (filters.branchId) {
-      values.push(filters.branchId);
-      conditions.push(`branch_id = $${values.length}`);
-    }
-
-    if (filters.productId && filters.moduleId) {
-      values.push(`${filters.productId}-${filters.moduleId}`);
-      conditions.push(`module_id = $${values.length}`);
-    }
-
+    const { where, values } = this.sourceArtifactWhere(filters);
     values.push(Math.min(Math.max(filters.limit ?? 50, 1), 1000));
     const limitIndex = values.length;
-    const where = conditions.length > 0 ? `where ${conditions.join(" and ")}` : "";
+    values.push(Math.max(filters.offset ?? 0, 0));
+    const offsetIndex = values.length;
 
     const result = await this.pool.query<{
       id: string;
@@ -1256,7 +1218,8 @@ export class KnowledgeRepository {
        from source_artifacts
        ${where}
        order by last_fetched_at desc, title asc
-       limit $${limitIndex}`,
+       limit $${limitIndex}
+       offset $${offsetIndex}`,
       values
     );
 
@@ -1332,6 +1295,10 @@ export class KnowledgeRepository {
     if (filters.productId && filters.moduleId) {
       values.push(`${filters.productId}-${filters.moduleId}`);
       conditions.push(`module_id = $${values.length}`);
+    }
+    if (filters.q?.trim()) {
+      values.push(`%${filters.q.trim()}%`);
+      conditions.push(`(title ilike $${values.length} or source_url ilike $${values.length} or mapping_rationale ilike $${values.length})`);
     }
 
     return {

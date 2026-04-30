@@ -27,6 +27,7 @@ This implementation adds:
 - Scope-aware ingestion execution responses that preserve requested connector, source-family, and product boundaries.
 - Filterable source artifact API by connector, source family, product, branch, module, mapping scope, and mapping status.
 - Source artifact facet counts for admin filtering across type, status, scope, source family, product, branch, and connector.
+- Source artifact text search and offset pagination for admin review tables.
 - Docker Compose Postgres for local development.
 
 ## Run Locally
