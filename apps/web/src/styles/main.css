@@ -1068,6 +1068,381 @@ h2 {
   }
 }
 
+/* View Navigation & Tabs */
+.nav-item {
+  background: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.view-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.view-tab {
+  min-height: 40px;
+  padding: 0 14px;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+.view-tab:hover {
+  color: var(--text);
+}
+
+.view-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+/* Admin Console */
+.admin-console-view {
+  min-width: 0;
+}
+
+.admin-console-view .view-content {
+  margin-top: 20px;
+}
+
+.ops-readiness-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.readiness-card {
+  padding: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.readiness-label {
+  font-size: 12px;
+  text-transform: capitalize;
+  color: var(--muted);
+}
+
+/* Status Badge */
+.status-badge {
+  display: inline-block;
+  min-height: 24px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status-badge.sm {
+  min-height: 20px;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+.badge-green {
+  color: #2e604f;
+  background: #e5f5ef;
+}
+
+.badge-amber {
+  color: #7b4a09;
+  background: #fff3d8;
+}
+
+.badge-red {
+  color: #8f1c35;
+  background: #ffe8ee;
+}
+
+.badge-gray {
+  color: #475569;
+  background: #e2e8f0;
+}
+
+.badge-blue {
+  color: #176b87;
+  background: #e0f2fe;
+}
+
+/* Search View */
+.search-view {
+  min-width: 0;
+}
+
+.search-form-band {
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+.search-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+  align-items: flex-end;
+}
+
+.form-group {
+  display: grid;
+  gap: 6px;
+}
+
+.form-group label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.form-group input,
+.form-group select {
+  min-height: 36px;
+  padding: 0 10px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.form-group input:focus,
+.form-group select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(23, 107, 135, 0.1);
+}
+
+.search-form button {
+  min-height: 36px;
+  padding: 0 16px;
+  color: #ffffff;
+  background: var(--accent);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.search-form button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.answer-result {
+  margin-top: 20px;
+}
+
+.answer-card,
+.answer-plan-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.card-header {
+  padding: 14px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.card-body {
+  padding: 14px;
+}
+
+.confidence-bar {
+  display: grid;
+  gap: 8px;
+}
+
+.bar-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.source-priority-row {
+  display: grid;
+  grid-template-columns: 100px 1fr 60px;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.weight-bar {
+  height: 6px;
+  background: var(--accent-2);
+  border-radius: 3px;
+}
+
+.citations-section {
+  margin-top: 20px;
+}
+
+.citations-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.citation-card {
+  padding: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+/* Connectors View */
+.connectors-view {
+  min-width: 0;
+}
+
+.connector-grid {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 16px;
+  min-width: 0;
+}
+
+.connector-list {
+  display: grid;
+  gap: 10px;
+  max-height: 600px;
+  overflow-y: auto;
+}
+
+.connector-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.connector-card:hover {
+  background: var(--surface);
+  border-color: var(--accent);
+}
+
+.connector-card.selected {
+  background: var(--surface);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(23, 107, 135, 0.1);
+}
+
+.connector-detail {
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-y: auto;
+  max-height: 600px;
+}
+
+.connector-detail h3 {
+  margin: 16px 0 8px;
+  font-size: 14px;
+}
+
+.run-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  min-height: 50px;
+}
+
+/* Gap Analysis View */
+.gap-analysis-view {
+  min-width: 0;
+}
+
+.signal-cards-grid {
+  display: grid;
+  gap: 20px;
+}
+
+.signal-card {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+/* Governance View */
+.governance-view {
+  min-width: 0;
+}
+
+.audit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 0.6fr);
+  gap: 12px;
+}
+
+.diff-block {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 10px;
+  border-radius: 6px;
+}
+
+.diff-block pre {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 8px;
+  margin: 8px 0 0;
+}
+
+.review-actions {
+  display: flex;
+  gap: 6px;
+}
+
+@media (max-width: 860px) {
+  .connector-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .connector-list {
+    max-height: 200px;
+  }
+
+  .connector-detail {
+    max-height: 400px;
+  }
+
+  .diff-block {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 620px) {
   .workspace {
     padding: 14px;
@@ -1095,5 +1470,13 @@ h2 {
   .module-counts {
     justify-content: flex-start;
     min-width: 0;
+  }
+
+  .search-form {
+    grid-template-columns: 1fr;
+  }
+
+  .ops-readiness-grid {
+    grid-template-columns: 1fr;
   }
 }
