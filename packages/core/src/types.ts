@@ -143,6 +143,16 @@ export interface ApiEndpointRegistryEntry {
   lastVerifiedAt: string | null;
 }
 
+export interface UatBrowserStep {
+  stepIndex: number;
+  action: "navigate" | "click" | "fill" | "select" | "hover" | "wait" | "assert-text" | "assert-visible" | "screenshot" | "download" | "scroll";
+  selector: string | null;          // CSS/XPath selector for the target element
+  value: string | null;             // fill value, URL for navigate, assertion text
+  waitMs: number | null;            // explicit wait after step
+  description: string | null;       // human-readable step label
+  expectedResult: string | null;    // what a pass looks like for this step
+}
+
 export interface UatEvidenceRecord {
   id: string;
   productId: ProductId;
@@ -160,6 +170,26 @@ export interface UatEvidenceRecord {
   freshness: "current" | "stale" | "unknown";
   evidenceTier: Extract<EvidenceTier, "tier-5">;
   capturedAt: string;
+  modality: UatEvidenceModality | null;
+}
+
+export interface UatEvidenceModality {
+  modalityType: "screenshot" | "video" | "download" | "text" | "mixed";
+  screenshotUrl: string | null;
+  videoUrl: string | null;
+  downloadRef: string | null;       // file path or storage key
+  extractedText: string | null;     // OCR or transcript text from screenshot/video
+  capturedByStep: number | null;    // stepIndex that produced this evidence
+}
+
+export interface UatCredentialSchema {
+  refType: "env-var" | "vault-ref" | "manual" | "sso-token" | "none";
+  ref: string | null;               // e.g. "UAT_COMMERCE_CLOUD_PASSWORD" or vault path
+  usernameField: string | null;     // CSS selector for username input
+  passwordField: string | null;     // CSS selector for password input
+  submitSelector: string | null;    // CSS selector for login submit button
+  scope: string | null;             // e.g. "admin" | "merchant" | "staff"
+  notes: string | null;
 }
 
 export interface UatTargetConfigRecord {
@@ -175,6 +205,7 @@ export interface UatTargetConfigRecord {
   status: "draft" | "active" | "paused" | "archived";
   createdAt: string;
   updatedAt: string;
+  credentialSchema: UatCredentialSchema | null;   // structured credential config; credentialRef stays for backward compat
 }
 
 export interface UatJourneyRecord {
@@ -192,6 +223,8 @@ export interface UatJourneyRecord {
   status: "draft" | "ready" | "paused" | "archived";
   createdAt: string;
   updatedAt: string;
+  browserPayload: UatBrowserStep[] | null;   // null = no automation steps defined yet
+  automationStatus: "not-automated" | "partial" | "ready" | "failing";
 }
 
 export interface UatRunRecord {
@@ -223,6 +256,18 @@ export interface ManagedConfigRecord {
   config?: Record<string, unknown>;
   updatedAt: string;
   updatedBy: string;
+}
+
+export interface GovernanceAuditEvent {
+  id: string;
+  entityType: "managed-config" | "connector";
+  entityId: string;
+  entityLabel: string;
+  changedBy: string;
+  changeNote: string | null;
+  previousValue: Record<string, unknown> | null;
+  newValue: Record<string, unknown>;
+  changedAt: string;
 }
 
 export interface KnowledgeQualitySignal {

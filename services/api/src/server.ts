@@ -18,7 +18,9 @@ import type {
   UatJourneyRecord,
   UatRunRecord,
   UatTargetConfigRecord,
-  UserRole
+  UserRole,
+  UatBrowserStep,
+  UatEvidenceModality
 } from "../../../packages/core/src/index.ts";
 
 const port = Number.parseInt(process.env.PORT ?? "4310", 10);
@@ -531,7 +533,8 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       authStrategy: (textBodyValue(body, "authStrategy") || "credential-ref") as UatTargetConfigRecord["authStrategy"],
       credentialRef: optionalTextBodyValue(body, "credentialRef"),
       crawlScope: body.crawlScope && typeof body.crawlScope === "object" && !Array.isArray(body.crawlScope) ? (body.crawlScope as Record<string, unknown>) : {},
-      status: (textBodyValue(body, "status") || "draft") as UatTargetConfigRecord["status"]
+      status: (textBodyValue(body, "status") || "draft") as UatTargetConfigRecord["status"],
+      credentialSchema: body.credentialSchema && typeof body.credentialSchema === "object" && !Array.isArray(body.credentialSchema) ? (body.credentialSchema as any) : null
     });
     sendJson(response, 200, target);
     return;
@@ -565,9 +568,32 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       uiPath: textBodyValue(body, "uiPath") || startUrl,
       expectedOutcome: textBodyValue(body, "expectedOutcome") || "Observed behavior matches configured journey expectation.",
       crawlDepth: Number.parseInt(textBodyValue(body, "crawlDepth") || "2", 10),
-      status: (textBodyValue(body, "status") || "draft") as UatJourneyRecord["status"]
+      status: (textBodyValue(body, "status") || "draft") as UatJourneyRecord["status"],
+      browserPayload: Array.isArray(body.browserPayload) ? (body.browserPayload as UatBrowserStep[]) : null,
+      automationStatus: (textBodyValue(body, "automationStatus") || "not-automated") as UatJourneyRecord["automationStatus"]
     });
     sendJson(response, 200, journey);
+    return;
+  }
+
+  const uatJourneyBrowserPayloadMatch = path.match(/^\/api\/uat\/journeys\/([^/]+)\/browser-payload$/);
+  if (uatJourneyBrowserPayloadMatch && request.method === "PATCH") {
+    const journeyId = decodeURIComponent(uatJourneyBrowserPayloadMatch[1]);
+    const body = await readJsonBody(request);
+    const steps = Array.isArray(body.steps) ? body.steps as UatBrowserStep[] : null;
+    const automationStatus = typeof body.automationStatus === "string" ? body.automationStatus as UatJourneyRecord["automationStatus"] : undefined;
+    const journeys = await repository.getUatJourneys();
+    const existing = journeys.find((j) => j.id === journeyId);
+    if (!existing) {
+      sendError(response, 404, "NOT_FOUND", "UAT journey not found");
+      return;
+    }
+    const updated = await repository.upsertUatJourney({
+      ...existing,
+      browserPayload: steps ?? existing.browserPayload,
+      automationStatus: automationStatus ?? existing.automationStatus
+    });
+    sendJson(response, 200, updated);
     return;
   }
 
@@ -618,7 +644,10 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       reviewStatus: (textBodyValue(body, "reviewStatus") || "unreviewed") as UatEvidenceRecord["reviewStatus"],
       freshness: (textBodyValue(body, "freshness") || "unknown") as UatEvidenceRecord["freshness"],
       sourceUrl: optionalTextBodyValue(body, "sourceUrl"),
-      runId: optionalTextBodyValue(body, "runId")
+      runId: optionalTextBodyValue(body, "runId"),
+      modality: body.modality && typeof body.modality === "object" && !Array.isArray(body.modality)
+        ? (body.modality as UatEvidenceModality)
+        : null
     });
     sendJson(response, observation ? 200 : 500, observation ?? { error: "Failed to save UAT observation" });
     return;
@@ -698,15 +727,17 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       sendJson(response, 400, { error: "Expected id, area, and label" });
       return;
     }
-    const config = await repository.upsertManagedConfig({
+    const configInput: Omit<ManagedConfigRecord, "updatedAt"> & { changeNote?: string | null } = {
       id,
       area,
       label,
       state: (textBodyValue(body, "state") || "draft") as ManagedConfigRecord["state"],
       version: Number.parseInt(textBodyValue(body, "version") || "1", 10),
       config: body.config && typeof body.config === "object" && !Array.isArray(body.config) ? (body.config as Record<string, unknown>) : {},
-      updatedBy: textBodyValue(body, "updatedBy") || "admin"
-    });
+      updatedBy: textBodyValue(body, "updatedBy") || "admin",
+      changeNote: optionalTextBodyValue(body, "changeNote")
+    };
+    const config = await repository.upsertManagedConfig(configInput as any);
     sendJson(response, 200, config);
     return;
   }
@@ -753,9 +784,40 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       state: optionalTextBodyValue(body, "state") as ConnectorConfigRecord["state"] | undefined,
       enabled: typeof body.enabled === "boolean" ? body.enabled : undefined,
       productIds: Array.isArray(body.productIds) ? (body.productIds.filter((item) => typeof item === "string") as ProductId[]) : undefined,
-      schedule: optionalTextBodyValue(body, "schedule") ?? undefined
-    });
+      schedule: optionalTextBodyValue(body, "schedule") ?? undefined,
+      changedBy: optionalTextBodyValue(body, "changedBy"),
+      changeNote: optionalTextBodyValue(body, "changeNote")
+    } as Record<string, unknown>);
     sendJson(response, connector ? 200 : 404, connector ?? { error: "Connector not found" });
+    return;
+  }
+
+  const configAuditMatch = path.match(/^\/api\/configs\/([^/]+)\/audit-events$/);
+  if (configAuditMatch && request.method === "GET") {
+    const limit = Number.parseInt(url.searchParams.get("limit") ?? "50", 10);
+    sendJson(response, 200, await repository.getGovernanceAuditEvents({
+      entityId: decodeURIComponent(configAuditMatch[1]),
+      entityType: "managed-config",
+      limit
+    }));
+    return;
+  }
+
+  const connectorAuditMatch = path.match(/^\/api\/connectors\/([^/]+)\/audit-events$/);
+  if (connectorAuditMatch && request.method === "GET") {
+    const limit = Number.parseInt(url.searchParams.get("limit") ?? "50", 10);
+    sendJson(response, 200, await repository.getGovernanceAuditEvents({
+      entityId: decodeURIComponent(connectorAuditMatch[1]),
+      entityType: "connector",
+      limit
+    }));
+    return;
+  }
+
+  if (path === "/api/governance/audit-events" && request.method === "GET") {
+    const limit = Number.parseInt(url.searchParams.get("limit") ?? "50", 10);
+    const entityType = url.searchParams.get("entityType") as "managed-config" | "connector" | null;
+    sendJson(response, 200, await repository.getGovernanceAuditEvents({ entityType: entityType ?? undefined, limit }));
     return;
   }
 

@@ -278,7 +278,8 @@ export const uatEvidence: UatEvidenceRecord[] = [
     reviewStatus: "unreviewed",
     freshness: "unknown",
     evidenceTier: "tier-5",
-    capturedAt: "2026-04-28"
+    capturedAt: "2026-04-28",
+    modality: null
   },
   {
     id: "uat-neto-shipping-label",
@@ -296,7 +297,8 @@ export const uatEvidence: UatEvidenceRecord[] = [
     reviewStatus: "unreviewed",
     freshness: "unknown",
     evidenceTier: "tier-5",
-    capturedAt: "2026-04-28"
+    capturedAt: "2026-04-28",
+    modality: null
   }
 ];
 

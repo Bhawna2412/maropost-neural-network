@@ -57,7 +57,11 @@ import type {
   UatTargetConfigRecord,
   BranchId,
   UserRole,
-  UatEvidenceRecord
+  UatEvidenceRecord,
+  GovernanceAuditEvent,
+  UatBrowserStep,
+  UatCredentialSchema,
+  UatEvidenceModality
 } from "../../../packages/core/src/index.ts";
 import { buildCitedAnswer } from "./answerEngine.ts";
 import { buildAnswerPlan } from "./answerPlanner.ts";
@@ -626,7 +630,7 @@ export class KnowledgeRepository {
     if (!existing) {
       return null;
     }
-    return this.upsertConnectorConfig({
+    const updated = await this.upsertConnectorConfig({
       ...existing,
       sourceFamily: patch.sourceFamily ?? existing.sourceFamily,
       label: patch.label ?? existing.label,
@@ -637,6 +641,16 @@ export class KnowledgeRepository {
       productIds: patch.productIds ?? existing.productIds,
       schedule: patch.schedule ?? existing.schedule
     });
+    await this.recordGovernanceAudit({
+      entityType: "connector",
+      entityId: connectorId,
+      entityLabel: existing.label,
+      changedBy: (patch as Record<string, unknown>).changedBy as string ?? "admin",
+      changeNote: (patch as Record<string, unknown>).changeNote as string | null ?? null,
+      previousValue: { state: existing.state, enabled: existing.enabled, schedule: existing.schedule },
+      newValue: { state: patch.state ?? existing.state, enabled: patch.enabled ?? existing.enabled, schedule: patch.schedule ?? existing.schedule }
+    });
+    return updated;
   }
 
   async getIngestionRuns(filters: { connectorId?: string | null; limit?: number } = {}): Promise<IngestionRunRecord[]> {
@@ -716,6 +730,7 @@ export class KnowledgeRepository {
     }
 
     await this.initialize();
+    const existing = (await this.getManagedConfigs()).find((c) => c.id === input.id) ?? null;
     await this.pool.query(
       `insert into managed_config_records (id, area, label, state, version, config, updated_at, updated_by)
        values ($1, $2, $3, $4, $5, $6, now(), $7)
@@ -728,6 +743,15 @@ export class KnowledgeRepository {
     if (!config) {
       throw new Error("Failed to read saved managed config.");
     }
+    await this.recordGovernanceAudit({
+      entityType: "managed-config",
+      entityId: input.id,
+      entityLabel: input.label,
+      changedBy: input.updatedBy ?? "system",
+      changeNote: (input as Record<string, unknown>).changeNote as string | null ?? null,
+      previousValue: existing ? { config: existing.config, state: existing.state, version: existing.version } : null,
+      newValue: { config: input.config, state: input.state, version: (existing?.version ?? 0) + 1 }
+    });
     return config;
   }
 
@@ -844,9 +868,11 @@ export class KnowledgeRepository {
       review_status: UatEvidenceRecord["reviewStatus"];
       freshness: UatEvidenceRecord["freshness"];
       captured_at: Date;
+      modality: Record<string, unknown> | null;
     }>(
       `select e.id, e.product_id, e.module_id, u.feature, u.task, u.user_role, u.ui_path, u.environment,
-        u.build_version, u.observed_behavior, u.expected_behavior, u.result, u.review_status, e.freshness, u.captured_at
+        u.build_version, u.observed_behavior, u.expected_behavior, u.result, u.review_status, e.freshness, u.captured_at,
+        u.modality
        from uat_evidence_records u
        join evidence_records e on e.id = u.id
        order by u.captured_at desc`
@@ -868,7 +894,8 @@ export class KnowledgeRepository {
       reviewStatus: row.review_status,
       freshness: row.freshness,
       evidenceTier: "tier-5",
-      capturedAt: row.captured_at.toISOString()
+      capturedAt: row.captured_at.toISOString(),
+      modality: row.modality as UatEvidenceModality | null
     }));
   }
 
@@ -891,7 +918,8 @@ export class KnowledgeRepository {
       status: UatTargetConfigRecord["status"];
       created_at: Date;
       updated_at: Date;
-    }>("select id, product_id, module_id, label, base_url, environment, auth_strategy, credential_ref, crawl_scope, status, created_at, updated_at from uat_target_configs order by updated_at desc");
+      credential_schema: Record<string, unknown> | null;
+    }>("select id, product_id, module_id, label, base_url, environment, auth_strategy, credential_ref, crawl_scope, status, created_at, updated_at, credential_schema from uat_target_configs order by updated_at desc");
 
     return result.rows.map((row) => ({
       id: row.id,
@@ -905,7 +933,8 @@ export class KnowledgeRepository {
       crawlScope: row.crawl_scope,
       status: row.status,
       createdAt: row.created_at.toISOString(),
-      updatedAt: row.updated_at.toISOString()
+      updatedAt: row.updated_at.toISOString(),
+      credentialSchema: row.credential_schema as UatCredentialSchema | null
     }));
   }
 
@@ -915,14 +944,15 @@ export class KnowledgeRepository {
     }
 
     await this.initialize();
+    await this.pool.query(`alter table uat_target_configs add column if not exists credential_schema jsonb`);
     await this.pool.query(
       `insert into uat_target_configs (
-        id, product_id, module_id, label, base_url, environment, auth_strategy, credential_ref, crawl_scope, status, created_at, updated_at
-      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(), now())
+        id, product_id, module_id, label, base_url, environment, auth_strategy, credential_ref, crawl_scope, status, credential_schema, created_at, updated_at
+      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())
       on conflict (id) do update set product_id = excluded.product_id, module_id = excluded.module_id,
       label = excluded.label, base_url = excluded.base_url, environment = excluded.environment,
       auth_strategy = excluded.auth_strategy, credential_ref = excluded.credential_ref,
-      crawl_scope = excluded.crawl_scope, status = excluded.status, updated_at = now()`,
+      crawl_scope = excluded.crawl_scope, status = excluded.status, credential_schema = excluded.credential_schema, updated_at = now()`,
       [
         input.id,
         input.productId,
@@ -933,7 +963,8 @@ export class KnowledgeRepository {
         input.authStrategy,
         input.credentialRef,
         JSON.stringify(input.crawlScope),
-        input.status
+        input.status,
+        JSON.stringify(input.credentialSchema ?? null)
       ]
     );
     const target = (await this.getUatTargets()).find((item) => item.id === input.id);
@@ -964,7 +995,9 @@ export class KnowledgeRepository {
       status: UatJourneyRecord["status"];
       created_at: Date;
       updated_at: Date;
-    }>("select id, target_id, product_id, module_id, feature, task, user_role, start_url, ui_path, expected_outcome, crawl_depth, status, created_at, updated_at from uat_journeys order by updated_at desc");
+      browser_payload: unknown[] | null;
+      automation_status: string | null;
+    }>("select id, target_id, product_id, module_id, feature, task, user_role, start_url, ui_path, expected_outcome, crawl_depth, status, created_at, updated_at, browser_payload, automation_status from uat_journeys order by updated_at desc");
 
     return result.rows.map((row) => ({
       id: row.id,
@@ -980,7 +1013,9 @@ export class KnowledgeRepository {
       crawlDepth: row.crawl_depth,
       status: row.status,
       createdAt: row.created_at.toISOString(),
-      updatedAt: row.updated_at.toISOString()
+      updatedAt: row.updated_at.toISOString(),
+      browserPayload: (row.browser_payload ?? null) as UatBrowserStep[] | null,
+      automationStatus: (row.automation_status ?? "not-automated") as UatJourneyRecord["automationStatus"]
     }));
   }
 
@@ -990,16 +1025,18 @@ export class KnowledgeRepository {
     }
 
     await this.initialize();
+    await this.pool.query(`alter table uat_journeys add column if not exists browser_payload jsonb`);
+    await this.pool.query(`alter table uat_journeys add column if not exists automation_status text not null default 'not-automated'`);
     await this.pool.query(
       `insert into uat_journeys (
         id, target_id, product_id, module_id, feature, task, user_role, start_url, ui_path,
-        expected_outcome, crawl_depth, status, created_at, updated_at
-      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
+        expected_outcome, crawl_depth, status, browser_payload, automation_status, created_at, updated_at
+      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), now())
       on conflict (id) do update set target_id = excluded.target_id, product_id = excluded.product_id,
       module_id = excluded.module_id, feature = excluded.feature, task = excluded.task,
       user_role = excluded.user_role, start_url = excluded.start_url, ui_path = excluded.ui_path,
       expected_outcome = excluded.expected_outcome, crawl_depth = excluded.crawl_depth,
-      status = excluded.status, updated_at = now()`,
+      status = excluded.status, browser_payload = excluded.browser_payload, automation_status = excluded.automation_status, updated_at = now()`,
       [
         input.id,
         input.targetId,
@@ -1012,7 +1049,9 @@ export class KnowledgeRepository {
         input.uiPath,
         input.expectedOutcome,
         input.crawlDepth,
-        input.status
+        input.status,
+        JSON.stringify(input.browserPayload ?? null),
+        input.automationStatus ?? "not-automated"
       ]
     );
     const journey = (await this.getUatJourneys()).find((item) => item.id === input.id);
@@ -1075,7 +1114,7 @@ export class KnowledgeRepository {
   }
 
   async createUatObservation(
-    input: Omit<UatEvidenceRecord, "evidenceTier" | "capturedAt"> & { capturedAt?: string; sourceUrl?: string | null; runId?: string | null },
+    input: Omit<UatEvidenceRecord, "evidenceTier" | "capturedAt"> & { capturedAt?: string; sourceUrl?: string | null; runId?: string | null; modality?: UatEvidenceModality | null },
     skipInitialize = false
   ) {
     if (!this.pool) {
@@ -1086,6 +1125,7 @@ export class KnowledgeRepository {
       await this.initialize();
     }
     const capturedAt = input.capturedAt ?? new Date().toISOString();
+    await this.pool.query(`alter table uat_evidence_records add column if not exists modality jsonb`);
     await this.pool.query(
       `insert into evidence_records (
         id, evidence_type, source_family, evidence_tier, product_id, module_id, source_url, title, summary,
@@ -1115,13 +1155,13 @@ export class KnowledgeRepository {
     await this.pool.query(
       `insert into uat_evidence_records (
         id, feature, task, user_role, ui_path, environment, build_version, observed_behavior,
-        expected_behavior, result, review_status, captured_at
-      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        expected_behavior, result, review_status, captured_at, modality
+      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
       on conflict (id) do update set feature = excluded.feature, task = excluded.task,
       user_role = excluded.user_role, ui_path = excluded.ui_path, environment = excluded.environment,
       build_version = excluded.build_version, observed_behavior = excluded.observed_behavior,
       expected_behavior = excluded.expected_behavior, result = excluded.result,
-      review_status = excluded.review_status, captured_at = excluded.captured_at`,
+      review_status = excluded.review_status, captured_at = excluded.captured_at, modality = excluded.modality`,
       [
         input.id,
         input.feature,
@@ -1134,7 +1174,8 @@ export class KnowledgeRepository {
         input.expectedBehavior,
         input.result,
         input.reviewStatus,
-        capturedAt
+        capturedAt,
+        JSON.stringify(input.modality ?? null)
       ]
     );
     if (input.runId) {
@@ -1158,7 +1199,8 @@ export class KnowledgeRepository {
         reviewStatus: input.reviewStatus,
         freshness: input.freshness,
         evidenceTier: "tier-5",
-        capturedAt
+        capturedAt,
+        modality: input.modality ?? null
       } satisfies UatEvidenceRecord;
     }
     return (await this.getUatEvidence()).find((item) => item.id === input.id) ?? null;
@@ -1193,6 +1235,49 @@ export class KnowledgeRepository {
       sourceCount: row.source_count,
       metadata: row.metadata,
       createdAt: row.created_at.toISOString().slice(0, 10)
+    }));
+  }
+
+  async getGovernanceAuditEvents(filters: { entityId?: string; entityType?: "managed-config" | "connector"; limit?: number } = {}): Promise<GovernanceAuditEvent[]> {
+    if (!this.pool) return [];
+    await this.initialize();
+    // Ensure table exists
+    await this.pool.query(
+      `create table if not exists governance_audit_events (
+         id text primary key, entity_type text not null, entity_id text not null,
+         entity_label text not null, changed_by text not null, change_note text,
+         previous_value jsonb, new_value jsonb not null,
+         changed_at timestamptz not null default now()
+       )`
+    );
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+    if (filters.entityId) { values.push(filters.entityId); conditions.push(`entity_id = $${values.length}`); }
+    if (filters.entityType) { values.push(filters.entityType); conditions.push(`entity_type = $${values.length}`); }
+    values.push(Math.min(filters.limit ?? 50, 200));
+    const result = await this.pool.query<{
+      id: string; entity_type: string; entity_id: string; entity_label: string;
+      changed_by: string; change_note: string | null;
+      previous_value: Record<string, unknown> | null; new_value: Record<string, unknown>;
+      changed_at: Date;
+    }>(
+      `select id, entity_type, entity_id, entity_label, changed_by, change_note, previous_value, new_value, changed_at
+       from governance_audit_events
+       ${conditions.length > 0 ? `where ${conditions.join(" and ")}` : ""}
+       order by changed_at desc
+       limit $${values.length}`,
+      values
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      entityType: row.entity_type as GovernanceAuditEvent["entityType"],
+      entityId: row.entity_id,
+      entityLabel: row.entity_label,
+      changedBy: row.changed_by,
+      changeNote: row.change_note,
+      previousValue: row.previous_value,
+      newValue: row.new_value,
+      changedAt: row.changed_at.toISOString()
     }));
   }
 
@@ -4049,6 +4134,39 @@ export class KnowledgeRepository {
        on conflict (id) do update set node_type = excluded.node_type, label = excluded.label,
        product_id = excluded.product_id, metadata = excluded.metadata`,
       [id, nodeType, label, productId, JSON.stringify(metadata)]
+    );
+  }
+
+  private async recordGovernanceAudit(event: Omit<GovernanceAuditEvent, "id" | "changedAt">) {
+    if (!this.pool) return;
+    await this.pool.query(
+      `create table if not exists governance_audit_events (
+         id text primary key,
+         entity_type text not null,
+         entity_id text not null,
+         entity_label text not null,
+         changed_by text not null,
+         change_note text,
+         previous_value jsonb,
+         new_value jsonb not null,
+         changed_at timestamptz not null default now()
+       )`
+    );
+    const id = stableId("gov-audit", `${event.entityType}:${event.entityId}:${Date.now()}`);
+    await this.pool.query(
+      `insert into governance_audit_events
+         (id, entity_type, entity_id, entity_label, changed_by, change_note, previous_value, new_value, changed_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, now())`,
+      [
+        id,
+        event.entityType,
+        event.entityId,
+        event.entityLabel,
+        event.changedBy,
+        event.changeNote ?? null,
+        event.previousValue ? JSON.stringify(event.previousValue) : null,
+        JSON.stringify(event.newValue)
+      ]
     );
   }
 
