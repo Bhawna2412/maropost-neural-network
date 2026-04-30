@@ -357,7 +357,8 @@ export interface ConnectorConfigRecord {
 export interface IngestionRunRecord {
   id: string;
   connectorId: string;
-  status: "running" | "success" | "warning" | "failed";
+  /** queued/processing are async-queue states; running is the legacy sync state */
+  status: "queued" | "processing" | "running" | "success" | "warning" | "failed";
   startedAt: string;
   finishedAt: string | null;
   discoveredCount: number;

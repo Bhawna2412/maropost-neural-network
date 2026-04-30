@@ -2,6 +2,13 @@ import "dotenv/config";
 import { createServer } from "node:http";
 import { classifyArtifacts } from "./artifactMapper.ts";
 import { GalaxyClient } from "./galaxyClient.ts";
+import {
+  addIngestionJob,
+  isQueueAvailable,
+  startIngestionWorker,
+  shutdownQueue,
+  type IngestionJobData
+} from "./queue/ingestionQueue.ts";
 import { KnowledgeRepository } from "./repository.ts";
 import type {
   ArtifactMappingResult,
@@ -1199,30 +1206,44 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
   if (pipelineMatch && request.method === "POST") {
     const connector = (await repository.getConnectorConfigs()).find((config) => config.id === pipelineMatch[1]);
     if (!connector) {
-      sendJson(response, 404, { error: "Connector not found" });
+      sendError(response, 404, "CONNECTOR_NOT_FOUND", `Connector not found: ${pipelineMatch[1]}`);
       return;
     }
 
     const body = await readJsonBody(request);
     const scopedConnector = scopeConnectorFromBody(connector, body);
     if (scopedConnector.productIds.length === 0 && Array.isArray(body.productIds) && body.productIds.length > 0) {
-      sendJson(response, 400, { error: "Connector has no overlap with requested productIds." });
+      sendError(response, 400, "SCOPE_MISMATCH", "Connector has no overlap with requested productIds.");
       return;
     }
-    const scope = {
-      connectorIds: [scopedConnector.id],
-      sourceFamilies: [scopedConnector.sourceFamily],
-      productIds: scopedConnector.productIds
-    };
-    const discovery = await runConnectorDiscovery(scopedConnector);
-    if (discovery.status === "failed") {
-      sendJson(response, 502, { discovery });
-      return;
+
+    if (isQueueAvailable()) {
+      // Async path — enqueue and return 202 immediately
+      const run = await repository.createQueuedRun(scopedConnector.id);
+      await addIngestionJob(scopedConnector.id, run.id, scopedConnector.productIds);
+      sendJson(response, 202, {
+        status: "queued",
+        runId: run.id,
+        connectorId: scopedConnector.id,
+        message: "Ingestion job queued. Poll GET /api/ingestion/runs to track progress."
+      });
+    } else {
+      // Sync fallback — REDIS_URL not configured
+      const scope = {
+        connectorIds: [scopedConnector.id],
+        sourceFamilies: [scopedConnector.sourceFamily],
+        productIds: scopedConnector.productIds
+      };
+      const discovery = await runConnectorDiscovery(scopedConnector);
+      if (discovery.status === "failed") {
+        sendJson(response, 502, { discovery });
+        return;
+      }
+      sendJson(response, 200, {
+        discovery,
+        pipeline: await runPostIngestionPipeline(scope)
+      });
     }
-    sendJson(response, 200, {
-      discovery,
-      pipeline: await runPostIngestionPipeline(scope)
-    });
     return;
   }
 
@@ -1236,31 +1257,64 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     const connectors = await repository.getConnectorConfigs();
     const { selected, connectorIds, sourceFamilies, productIds } = connectorSelectionFromBody(connectors, body);
     if (selected.length === 0) {
-      sendJson(response, 400, {
-        error: connectorIds.length > 0 ? "No matching connectors found." : "No enabled connectors selected.",
-        selectedCount: 0
+      sendError(
+        response, 400,
+        "NO_CONNECTORS_SELECTED",
+        connectorIds.length > 0 ? "No matching connectors found." : "No enabled connectors selected."
+      );
+      return;
+    }
+
+    // Discover-only path is always synchronous (lightweight metadata fetch)
+    if (path === "/api/ingestion/discover") {
+      const discovery = [];
+      for (const connector of selected) {
+        discovery.push(await runConnectorDiscovery(connector, { includeArtifacts: true }));
+      }
+      const failedCount = discovery.filter((item) => item.status === "failed").length;
+      sendJson(response, failedCount > 0 ? 207 : 200, {
+        selectedCount: selected.length,
+        failedCount,
+        requestedScope: { connectorIds, sourceFamilies, productIds },
+        discovery
       });
       return;
     }
-    const discovery = [];
-    for (const connector of selected) {
-      discovery.push(await runConnectorDiscovery(connector));
+
+    // Pipeline path — queue one job per connector when Redis is available
+    if (isQueueAvailable()) {
+      const queued = await Promise.all(
+        selected.map(async (connector) => {
+          const run = await repository.createQueuedRun(connector.id);
+          await addIngestionJob(connector.id, run.id, connector.productIds);
+          return { connectorId: connector.id, runId: run.id, status: "queued" };
+        })
+      );
+      sendJson(response, 202, {
+        status: "queued",
+        selectedCount: selected.length,
+        jobs: queued,
+        requestedScope: { connectorIds, sourceFamilies, productIds },
+        message: "Ingestion jobs queued. Poll GET /api/ingestion/runs to track progress."
+      });
+    } else {
+      // Sync fallback
+      const discovery = [];
+      for (const connector of selected) {
+        discovery.push(await runConnectorDiscovery(connector));
+      }
+      const failedCount = discovery.filter((item) => item.status === "failed").length;
+      const payload = {
+        selectedCount: selected.length,
+        failedCount,
+        requestedScope: { connectorIds, sourceFamilies, productIds },
+        discovery,
+        ...(failedCount < selected.length
+          ? { pipeline: await runPostIngestionPipeline({ connectorIds, sourceFamilies, productIds }) }
+          : {})
+      };
+      sendJson(response, failedCount > 0 ? 207 : 200, payload);
     }
-    const failedCount = discovery.filter((item) => item.status === "failed").length;
-    const payload = {
-      selectedCount: selected.length,
-      failedCount,
-      requestedScope: {
-        connectorIds,
-        sourceFamilies,
-        productIds
-      },
-      discovery,
-      ...(path === "/api/ingestion/pipeline" && failedCount < selected.length
-        ? { pipeline: await runPostIngestionPipeline({ connectorIds, sourceFamilies, productIds }) }
-        : {})
-    };
-    sendJson(response, failedCount > 0 ? 207 : 200, payload);
     return;
   }
 
@@ -1277,3 +1331,76 @@ const server = createServer((request, response) => {
 server.listen(port, "127.0.0.1", () => {
   console.log(`Maropost Neural Network API listening on http://127.0.0.1:${port}`);
 });
+
+// ---------------------------------------------------------------------------
+// BullMQ worker — starts automatically when REDIS_URL is set
+// ---------------------------------------------------------------------------
+
+if (isQueueAvailable()) {
+  startIngestionWorker(async (jobData: IngestionJobData) => {
+    const { connectorId, runId, productIds } = jobData;
+
+    // Transition: queued → processing
+    await repository.updateRunStatus(runId, "processing");
+
+    const connectors = await repository.getConnectorConfigs();
+    const connector = connectors.find((c) => c.id === connectorId);
+    if (!connector) {
+      await repository.updateRunStatus(runId, "failed", { error: `Connector not found: ${connectorId}` });
+      return;
+    }
+
+    // Apply optional product scope from the queued job
+    const scopedConnector =
+      productIds && productIds.length > 0
+        ? { ...connector, productIds: connector.productIds.filter((id) => productIds.includes(id)) }
+        : connector;
+
+    // Discovery — reuses the same runId already in the DB
+    let discoveredCount = 0;
+    let storedCount = 0;
+    try {
+      const artifacts = await galaxyClient.discover(scopedConnector);
+      discoveredCount = artifacts.length;
+      storedCount = await repository.storeSourceArtifacts(artifacts);
+    } catch (discoverErr) {
+      const errMsg = discoverErr instanceof Error ? discoverErr.message : "Discovery error";
+      await repository.updateRunStatus(runId, "failed", { error: errMsg });
+      return;
+    }
+
+    // Post-ingestion pipeline (classify → chunk → semantic → embeddings → link graph → gap analysis → truth)
+    try {
+      const scope = {
+        connectorIds: [connectorId],
+        sourceFamilies: [scopedConnector.sourceFamily],
+        productIds: scopedConnector.productIds
+      };
+      await runPostIngestionPipeline(scope);
+    } catch (pipelineErr) {
+      const errMsg = pipelineErr instanceof Error ? pipelineErr.message : "Pipeline error";
+      // Discovery succeeded but pipeline failed — mark warning so the data isn't lost
+      await repository.updateRunStatus(runId, "warning", {
+        discoveredCount,
+        storedCount,
+        error: errMsg
+      });
+      return;
+    }
+
+    // Final status
+    const finalStatus = discoveredCount > 0 ? "success" : "warning";
+    await repository.updateRunStatus(runId, finalStatus, { discoveredCount, storedCount });
+  });
+} else {
+  console.log("[queue] REDIS_URL not set — ingestion worker disabled; pipeline routes run synchronously.");
+}
+
+// Graceful shutdown
+const shutdown = async () => {
+  console.log("[server] Shutting down...");
+  await shutdownQueue();
+  server.close(() => process.exit(0));
+};
+process.on("SIGTERM", () => { void shutdown(); });
+process.on("SIGINT",  () => { void shutdown(); });

@@ -270,13 +270,18 @@ create table if not exists connector_configs (
 create table if not exists ingestion_runs (
   id text primary key,
   connector_id text not null references connector_configs(id),
-  status text not null check (status in ('running', 'success', 'warning', 'failed')),
+  status text not null check (status in ('queued', 'processing', 'running', 'success', 'warning', 'failed')),
   started_at timestamptz not null default now(),
   finished_at timestamptz,
   discovered_count integer not null default 0,
   stored_count integer not null default 0,
   error text
 );
+
+-- Widen the status constraint to include async-queue states on existing databases
+alter table ingestion_runs drop constraint if exists ingestion_runs_status_check;
+alter table ingestion_runs add constraint ingestion_runs_status_check
+  check (status in ('queued', 'processing', 'running', 'success', 'warning', 'failed'));
 
 create table if not exists source_artifacts (
   id text primary key,

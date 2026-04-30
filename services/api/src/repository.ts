@@ -5098,6 +5098,69 @@ export class KnowledgeRepository {
     return run;
   }
 
+  /**
+   * Create a run record in `queued` state — used when adding a job to the BullMQ queue.
+   * The worker calls `updateRunStatus` to transition through `processing` → `success/failed`.
+   */
+  async createQueuedRun(connectorId: string): Promise<IngestionRunRecord> {
+    const run: IngestionRunRecord = {
+      id: `run-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      connectorId,
+      status: "queued",
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      discoveredCount: 0,
+      storedCount: 0,
+      error: null
+    };
+
+    if (this.pool) {
+      await this.initialize();
+      await this.pool.query(
+        "insert into ingestion_runs (id, connector_id, status, started_at) values ($1, $2, $3, $4)",
+        [run.id, run.connectorId, run.status, run.startedAt]
+      );
+    }
+
+    return run;
+  }
+
+  /**
+   * Patch an ingestion run's status. Called by the BullMQ worker at each lifecycle stage:
+   *   queued → processing (on job start)
+   *   processing → success | warning | failed (on job completion)
+   */
+  async updateRunStatus(
+    runId: string,
+    status: IngestionRunRecord["status"],
+    opts: { discoveredCount?: number; storedCount?: number; error?: string } = {}
+  ): Promise<void> {
+    if (!this.pool) return;
+
+    await this.initialize();
+    const finishedAt = ["success", "warning", "failed"].includes(status) ? new Date().toISOString() : null;
+    await this.pool.query(
+      `update ingestion_runs set
+        status = $2,
+        finished_at = coalesce($3, finished_at),
+        discovered_count = coalesce($4, discovered_count),
+        stored_count = coalesce($5, stored_count),
+        error = coalesce($6, error)
+       where id = $1`,
+      [runId, status, finishedAt, opts.discoveredCount ?? null, opts.storedCount ?? null, opts.error ?? null]
+    );
+
+    if (["success", "warning", "failed"].includes(status)) {
+      // Mirror final status onto the connector so the connectors view shows the last outcome
+      await this.pool.query(
+        `update connector_configs set
+          last_run_at = $2, last_status = $3, updated_at = now()
+         where id = (select connector_id from ingestion_runs where id = $1)`,
+        [runId, finishedAt, status]
+      );
+    }
+  }
+
   async storeSourceArtifacts(artifacts: SourceArtifactRecord[]) {
     if (!this.pool || artifacts.length === 0) {
       return 0;
