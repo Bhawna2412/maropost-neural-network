@@ -1,9 +1,11 @@
 # Roadmap: Maropost Neural Network
 
 **Created:** 2026-04-28
-**Updated:** 2026-04-28 after UAT evidence and stacked apps refinement
+**Updated:** 2026-05-07 (implementation status, continuation handoff, release-gate closeout pass)
 **Granularity:** Coarse
-**Requirements covered:** 118/118
+**Requirements covered:** 118/118 (mapped to phases; verification status is tracked in `REQUIREMENTS.md` as Pending/Partial/Verified)
+
+**Continuation:** Executable verification and stabilization tasks live in [.planning/EXECUTION-HANDOFF.md](./EXECUTION-HANDOFF.md). Phases 2–6 include **prototype or partial implementations** in the repo; roadmap success criteria are **not** waived until exercised and signed off through that handoff.
 
 ## Phase Overview
 
@@ -19,6 +21,8 @@
 ## Phase Details
 
 ### Phase 1: Product Shell
+
+**Implementation status:** Present in codebase; treat as **implemented—under validation** until Workstream 1 checks in [.planning/EXECUTION-HANDOFF.md](./EXECUTION-HANDOFF.md) pass (products/hubs, link graph rebuild behavior, managed config).
 
 **Goal:** Establish the React/Vite product shell, Galaxy root, verified product hubs, six products, universal branches, modules, features, tasks, role/source semantics, Vanilla API v2 registry seed, managed configuration foundation, product overview pages, and base link graph schema.
 
@@ -117,6 +121,7 @@
 3. Cross-product dependency links and relationship confidence are available as structured inputs for future gap intelligence.
 4. Evidence, claims, release events, UAT observations, and source health records are shaped so a stacked gap app can consume them without re-ingesting core knowledge.
 5. The core app remains the enhanced, layered Maropost knowledge substrate while advanced gap scoring, content conflict analysis, and update workflows are deferred to stacked applications.
+6. Core exposes stable integration feeds/aliases for stacked apps (`/api/quality-signals`, `/api/gap-analysis/signals`, `/api/knowledge-quality/signals`) without promising full stacked-app remediation UX in-core.
 
 **Dependencies:** Phases 2-4.
 
@@ -144,4 +149,4 @@
 All 118 v1 requirements are mapped to exactly one phase.
 
 ---
-*Roadmap created: 2026-04-28*
+*Roadmap created: 2026-04-28. Implementation status note added 2026-05-07.*

@@ -395,6 +395,8 @@ This keeps the current app focused on enhanced, layered, deep Maropost knowledge
 
 Maropost Neural Network is the core knowledge substrate. The ecosystem should grow through stacked applications that consume and contribute to its ontology, evidence records, citations, relationships, and truth governance.
 
+Boundary rule: the core app emits integration-ready signals and evidence lineage, but does not embed a full remediation workbench. Keep advanced prioritization/remediation UX and automation-heavy policy engines in stacked apps.
+
 | Stacked app | Purpose | Relationship to core |
 |-------------|---------|----------------------|
 | Gap Intelligence And Content Update App | Advanced gap detection, conflict analysis, prioritization, remediation suggestions, and documentation update workflows. | Consumes claims, evidence, UAT observations, source health, release events, links, and feedback from the core app. |
@@ -404,6 +406,13 @@ Maropost Neural Network is the core knowledge substrate. The ecosystem should gr
 | Product Insights And Demand App | PM view of community pain, ideas, demand, weak coverage, and feature trends. | Consumes community, idea, search, feedback, and product hierarchy signals. |
 | Developer Intelligence App | API behavior search, endpoint drift, examples, and integration intelligence. | Consumes API docs, endpoint registry, release notes, and developer evidence. |
 | Documentation Authoring Assistant | Drafting, rewrite, cleanup, and update suggestions. | Consumes evidence, citations, truth records, and future approved gap records. |
+
+## Core Integration Extension Points
+
+- Gap/quality signal feed: `/api/quality-signals`, `/api/gap-analysis/signals`, `/api/knowledge-quality/signals`
+- Source health + coverage: `/api/source-health`, `/api/source-coverage`, `/api/source-coverage/blockers`, `/api/operations/snapshot`
+- Truth governance: `/api/truth/assertions`, `/api/truth/conflicts`
+- Evidence compatibility routes: `/api/uat/observations` (primary), plus `/api/uat-evidence` and `/api/evidence-records` aliases
 
 ## Application Surfaces
 
@@ -451,6 +460,12 @@ Maropost Neural Network is the core knowledge substrate. The ecosystem should gr
 - Multimodal evidence: source URLs, screenshots, OCR outputs, video transcripts, media assets, conversation threads, conversation turns, API examples.
 - UAT and audit: UAT runs, observations, screenshots, audit events.
 - Access control: users, roles, permissions.
+
+## Database Bootstrap And Schema Evolution
+
+- **MVP posture:** Treat [`db/schema.sql`](../db/schema.sql) as the **authoritative bootstrap** for new databases. The API applies it programmatically when `DATABASE_URL` is configured (lazy initialization on first repository use), then seeds foundation data from code.
+- **Task migrations:** Supplemental files such as [`db/migrate-*.sql`](../db/) capture incremental workstreams; they are **not** wired into an automatic migration runner today. Required DDL for any release must be **folded into** `schema.sql` (or an explicit runner must be introduced project-wide — see [.planning/EXECUTION-HANDOFF.md](./EXECUTION-HANDOFF.md) Task 0.3).
+- **Verification:** Integrity checks live in `db/verify-*.sql` and should pass before marking schema or seed changes complete.
 
 ## Stack
 

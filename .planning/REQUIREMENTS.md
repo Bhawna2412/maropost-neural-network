@@ -1,7 +1,17 @@
 # Requirements: Maropost Neural Network
 
 **Defined:** 2026-04-28
+**Updated:** 2026-05-07 (traceability note + release-gate verification updates)
 **Core Value:** Maropost Neural Network should become the internal product brain that knows every product, every module, every feature, every source, every change, and every gap - with evidence.
+
+## Traceability And Verification
+
+Requirements below use `- [ ]` checkboxes as **verification gates**. The repository may already contain partial or full implementations for later phases (see [.planning/STATE.md](./STATE.md)); **do not** mark a requirement `[x]` until it is confirmed against running behavior using the checks in [.planning/EXECUTION-HANDOFF.md](./EXECUTION-HANDOFF.md) (and release gates there). Coverage in [.planning/ROADMAP.md](./ROADMAP.md) means *phase mapping*, not *completion*.
+
+Traceability status labels:
+- `Pending`: not runtime-validated yet.
+- `Partial`: some acceptance behavior is runtime-validated, but full requirement scope still needs dedicated validation.
+- `Verified (YYYY-MM-DD)`: validated against running behavior.
 
 ## v1 Requirements
 
@@ -262,12 +272,12 @@
 | ROLE-06 | Phase 4 | Pending |
 | SRCSEM-01 | Phase 1 | Pending |
 | SRCSEM-02 | Phase 1 | Pending |
-| CONF-01 | Phase 6 | Pending |
+| CONF-01 | Phase 6 | Partial |
 | CONF-02 | Phase 6 | Pending |
 | CONF-03 | Phase 6 | Pending |
-| CONF-04 | Phase 6 | Pending |
-| CONF-05 | Phase 6 | Pending |
-| CONF-06 | Phase 6 | Pending |
+| CONF-04 | Phase 6 | Verified (2026-05-07) |
+| CONF-05 | Phase 6 | Verified (2026-05-07) |
+| CONF-06 | Phase 6 | Verified (2026-05-07) |
 | LINK-01 | Phase 1 | Pending |
 | LINK-02 | Phase 1 | Pending |
 | LINK-03 | Phase 1 | Pending |
@@ -322,7 +332,7 @@
 | SYS-10 | Phase 6 | Pending |
 | ING-01 | Phase 2 | Pending |
 | ING-02 | Phase 2 | Pending |
-| ING-03 | Phase 2 | Pending |
+| ING-03 | Phase 2 | Partial |
 | ING-04 | Phase 2 | Pending |
 | ING-05 | Phase 2 | Pending |
 | ING-06 | Phase 2 | Pending |
@@ -341,22 +351,22 @@
 | SRCH-04 | Phase 3 | Pending |
 | SRCH-05 | Phase 3 | Pending |
 | SRCH-06 | Phase 3 | Pending |
-| SRCH-07 | Phase 6 | Pending |
+| SRCH-07 | Phase 6 | Verified (2026-05-07) |
 | SRCH-08 | Phase 5 | Pending |
 | ADMIN-01 | Phase 4 | Pending |
 | ADMIN-02 | Phase 4 | Pending |
 | ADMIN-03 | Phase 4 | Pending |
 | ADMIN-04 | Phase 4 | Pending |
 | ADMIN-05 | Phase 4 | Pending |
-| ADMIN-06 | Phase 6 | Pending |
-| TRUTH-01 | Phase 6 | Pending |
+| ADMIN-06 | Phase 6 | Partial |
+| TRUTH-01 | Phase 6 | Partial |
 | TRUTH-02 | Phase 6 | Pending |
-| TRUTH-03 | Phase 6 | Pending |
+| TRUTH-03 | Phase 6 | Partial |
 | TRUTH-04 | Phase 6 | Pending |
-| TRUTH-05 | Phase 6 | Pending |
+| TRUTH-05 | Phase 6 | Partial |
 | OBS-01 | Phase 6 | Pending |
 | OBS-02 | Phase 6 | Pending |
-| OBS-03 | Phase 6 | Pending |
+| OBS-03 | Phase 6 | Partial |
 | OBS-04 | Phase 6 | Pending |
 
 **Coverage:**
@@ -366,4 +376,4 @@
 
 ---
 *Requirements defined: 2026-04-28*
-*Last updated: 2026-04-28 after UAT evidence and stacked apps refinement*
+*Last updated: 2026-05-07 after release-gate verification pass (typecheck, build, smoke-test, and DB verification scripts)*
