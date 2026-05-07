@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import type { ProductId, UserRole } from "@maropost/core";
+import { useMemo, useState } from "react";
+import type { BranchId, ProductId, UserRole } from "@maropost/core";
 import { StatusBadge } from "../components/StatusBadge";
 import type { AppData } from "../appTypes";
 
@@ -24,9 +24,24 @@ const USER_ROLES: UserRole[] = [
 export function SearchView({ data, apiBaseUrl, initialQuery = "" }: SearchViewProps) {
   const [query, setQuery] = useState(initialQuery);
   const [productId, setProductId] = useState<ProductId | null>(null);
+  const [branchId, setBranchId] = useState<BranchId | null>(null);
+  const [moduleId, setModuleId] = useState<string | null>(null);
+  const [evidenceTier, setEvidenceTier] = useState<string | null>(null);
+  const [freshness, setFreshness] = useState<string | null>(null);
   const [role, setRole] = useState<UserRole | null>(null);
   const [answerResult, setAnswerResult] = useState<any>(null);
   const [searchStatus, setSearchStatus] = useState<"idle" | "running" | "done" | "failed">("idle");
+
+  const activeProducts = useMemo(() => data.products.filter((product) => product.visibilityStatus === "active"), [data.products]);
+  const selectedProduct = useMemo(() => activeProducts.find((product) => product.id === productId) ?? null, [activeProducts, productId]);
+  const availableBranches = useMemo(
+    () => selectedProduct?.branches ?? activeProducts.flatMap((product) => product.branches),
+    [activeProducts, selectedProduct]
+  );
+  const availableModules = useMemo(
+    () => selectedProduct?.modules ?? activeProducts.flatMap((product) => product.modules),
+    [activeProducts, selectedProduct]
+  );
 
   const handleSearch = async () => {
     if (query.trim().length < 2) {
@@ -41,6 +56,10 @@ export function SearchView({ data, apiBaseUrl, initialQuery = "" }: SearchViewPr
       });
 
       if (productId) params.append("productId", productId);
+      if (branchId) params.append("branchId", branchId);
+      if (moduleId) params.append("moduleId", moduleId);
+      if (evidenceTier) params.append("evidenceTier", evidenceTier);
+      if (freshness) params.append("freshness", freshness);
       if (role) params.append("role", role);
 
       const res = await fetch(`${apiBaseUrl}/api/answer?${params}`);
@@ -80,13 +99,68 @@ export function SearchView({ data, apiBaseUrl, initialQuery = "" }: SearchViewPr
 
           <div className="form-group">
             <label htmlFor="search-product">Product</label>
-            <select id="search-product" value={productId || ""} onChange={(e) => setProductId((e.target.value as ProductId) || null)}>
+            <select
+              id="search-product"
+              value={productId || ""}
+              onChange={(e) => {
+                const next = (e.target.value as ProductId) || null;
+                setProductId(next);
+                setModuleId(null);
+                setBranchId(null);
+              }}
+            >
               <option value="">All products</option>
-              {data.products.map((product) => (
+              {activeProducts.map((product) => (
                 <option key={product.id} value={product.id}>
                   {product.label}
                 </option>
               ))}
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="search-branch">Branch</label>
+            <select id="search-branch" value={branchId || ""} onChange={(e) => setBranchId((e.target.value as BranchId) || null)}>
+              <option value="">All branches</option>
+              {availableBranches.map((branch) => (
+                <option key={`${branch.id}-${branch.label}`} value={branch.id}>
+                  {branch.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="search-module">Module</label>
+            <select id="search-module" value={moduleId || ""} onChange={(e) => setModuleId(e.target.value || null)}>
+              <option value="">All modules</option>
+              {availableModules.map((module) => (
+                <option key={`${module.id}-${module.label}`} value={module.id}>
+                  {module.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="search-tier">Evidence tier</label>
+            <select id="search-tier" value={evidenceTier || ""} onChange={(e) => setEvidenceTier(e.target.value || null)}>
+              <option value="">All tiers</option>
+              <option value="tier-1">Tier 1</option>
+              <option value="tier-2">Tier 2</option>
+              <option value="tier-3">Tier 3</option>
+              <option value="tier-4">Tier 4</option>
+              <option value="tier-5">Tier 5</option>
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="search-freshness">Freshness</label>
+            <select id="search-freshness" value={freshness || ""} onChange={(e) => setFreshness(e.target.value || null)}>
+              <option value="">All freshness</option>
+              <option value="current">Current</option>
+              <option value="stale">Stale</option>
+              <option value="unknown">Unknown</option>
             </select>
           </div>
 

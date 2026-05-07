@@ -72,6 +72,10 @@ export function GapAnalysisView({ data, apiBaseUrl }: GapAnalysisViewProps) {
     <section className="gap-analysis-view">
       <div style={{ marginBottom: "20px" }}>
         <h2>Gap Analysis</h2>
+        <p className="empty-note" style={{ marginBottom: "10px" }}>
+          Core signal feed only: stale evidence, missing coverage, weak mappings, and low-confidence retrieval indicators.
+          Advanced gap scoring and remediation workflows remain stacked-app responsibilities.
+        </p>
         <button
           type="button"
           className="run-map-button"
