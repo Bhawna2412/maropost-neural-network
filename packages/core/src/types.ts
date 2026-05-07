@@ -132,6 +132,17 @@ export interface MaropostProduct {
   modules: ProductModule[];
 }
 
+/** GET /api/products/:id/branch-modules — junction links use logical shell keys (branch_key / module_key). */
+export interface ProductBranchModuleLink {
+  branchId: BranchId | string;
+  moduleId: string;
+}
+
+export interface ProductBranchModulesResponse {
+  productId: ProductId;
+  links: ProductBranchModuleLink[];
+}
+
 export interface ApiEndpointRegistryEntry {
   id: string;
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -333,6 +344,8 @@ export interface TruthConflictRecord {
 
 export interface TruthGovernanceRunRecord {
   assertionsGenerated: number;
+  /** Stable API alias for clients expecting `assertionsCreated` */
+  assertionsCreated: number;
   conflictsGenerated: number;
   byStatus: Record<TruthAssertionRecord["status"], number>;
   byConflictType: Record<TruthConflictRecord["conflictType"], number>;
@@ -760,6 +773,16 @@ export interface SourceHealthRecord {
 export interface OperationsSnapshotRecord {
   generatedAt: string;
   storageMode: "seed" | "postgres";
+  queueMode?: "synchronous-fallback" | "async-queue";
+  /** High-level subsystem readiness for dashboards and smoke tests */
+  readiness: {
+    ingestion: "ready" | "not-run" | "failed";
+    mapping: "ready" | "needs-review" | "empty";
+    chunking: "ready" | "empty";
+    semantics: "ready" | "partial" | "empty";
+    embeddings: "ready" | "partial" | "empty";
+    gaps: "clear" | "has-gaps";
+  };
   totals: {
     products: number;
     activeProducts: number;

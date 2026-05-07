@@ -158,7 +158,8 @@ export const products: MaropostProduct[] = [
     modules: [
       { id: "inventory", label: "Inventory", description: "Stock, warehouses, variants, and inventory synchronization.", featureCount: 13, taskCount: 31, evidenceCount: 68, openSignals: 4 },
       { id: "shipping", label: "Shipping", description: "Carriers, rates, labels, fulfillment, and exceptions.", featureCount: 9, taskCount: 23, evidenceCount: 49, openSignals: 5 },
-      { id: "sales-channels", label: "Sales Channels", description: "Marketplace and storefront channel configuration.", featureCount: 8, taskCount: 18, evidenceCount: 41, openSignals: 4 }
+      { id: "sales-channels", label: "Sales Channels", description: "Marketplace and storefront channel configuration.", featureCount: 8, taskCount: 18, evidenceCount: 41, openSignals: 4 },
+      { id: "marketing-add-ons", label: "Marketing Add-ons", description: "Third-party marketing add-ons, reviews, UGC, and related storefront integrations (Add-ons › Marketing).", featureCount: 0, taskCount: 0, evidenceCount: 0, openSignals: 0 }
     ]
   },
   {
@@ -242,6 +243,10 @@ export const products: MaropostProduct[] = [
     ]
   }
 ];
+
+/** Primary user-facing hubs only — excludes hidden/admin-only shells from default connector scope. */
+export const activeProductIds = (): MaropostProduct["id"][] =>
+  products.filter((product) => product.visibilityStatus === "active").map((product) => product.id);
 
 export const apiEndpointRegistry: ApiEndpointRegistryEntry[] = [
   { id: "api-categories", method: "GET", path: "/categories", group: "Hierarchy", purpose: "Discover product, branch, and category roots.", auth: "bearer", owner: "hierarchy", lastVerifiedAt: null },
@@ -350,7 +355,7 @@ export const connectorConfigs: ConnectorConfigRecord[] = [
     authType: "bearer",
     state: "enabled",
     enabled: true,
-    productIds: products.map((product) => product.id),
+    productIds: activeProductIds(),
     schedule: "manual-first, hourly-later",
     lastRunAt: null,
     lastStatus: "never-run"
@@ -363,7 +368,7 @@ export const connectorConfigs: ConnectorConfigRecord[] = [
     authType: "bearer",
     state: "draft",
     enabled: false,
-    productIds: products.map((product) => product.id),
+    productIds: activeProductIds(),
     schedule: "manual",
     lastRunAt: null,
     lastStatus: "never-run"
@@ -376,7 +381,7 @@ export const connectorConfigs: ConnectorConfigRecord[] = [
     authType: "bearer",
     state: "enabled",
     enabled: true,
-    productIds: products.map((product) => product.id),
+    productIds: activeProductIds(),
     schedule: "manual-first, daily-later",
     lastRunAt: null,
     lastStatus: "never-run"
@@ -389,7 +394,7 @@ export const connectorConfigs: ConnectorConfigRecord[] = [
     authType: "bearer",
     state: "draft",
     enabled: false,
-    productIds: products.map((product) => product.id),
+    productIds: activeProductIds(),
     schedule: "manual",
     lastRunAt: null,
     lastStatus: "never-run"
@@ -402,7 +407,7 @@ export const connectorConfigs: ConnectorConfigRecord[] = [
     authType: "bearer",
     state: "draft",
     enabled: false,
-    productIds: products.map((product) => product.id),
+    productIds: activeProductIds(),
     schedule: "manual",
     lastRunAt: null,
     lastStatus: "never-run"
@@ -415,7 +420,7 @@ export const connectorConfigs: ConnectorConfigRecord[] = [
     authType: "bearer",
     state: "draft",
     enabled: false,
-    productIds: products.map((product) => product.id),
+    productIds: activeProductIds(),
     schedule: "manual",
     lastRunAt: null,
     lastStatus: "never-run"
@@ -428,7 +433,7 @@ export const connectorConfigs: ConnectorConfigRecord[] = [
     authType: "bearer",
     state: "enabled",
     enabled: true,
-    productIds: products.map((product) => product.id),
+    productIds: activeProductIds(),
     schedule: "manual-first, daily-later",
     lastRunAt: null,
     lastStatus: "never-run"

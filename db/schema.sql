@@ -47,21 +47,110 @@ create table if not exists product_modules (
   unique (product_id, module_key)
 );
 
+create table if not exists product_branch_modules (
+  id text primary key,
+  branch_id text not null references product_branches(id) on delete cascade,
+  module_id text not null references product_modules(id) on delete cascade,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
+  unique (branch_id, module_id)
+);
+
+create index if not exists product_branch_modules_branch_id_idx on product_branch_modules(branch_id);
+create index if not exists product_branch_modules_module_id_idx on product_branch_modules(module_id);
+
+create or replace function product_branch_modules_same_product_chk()
+returns trigger
+language plpgsql
+as $$
+declare
+  branch_product text;
+  module_product text;
+begin
+  select product_id into strict branch_product
+  from product_branches
+  where id = new.branch_id;
+
+  select product_id into strict module_product
+  from product_modules
+  where id = new.module_id;
+
+  if branch_product is distinct from module_product then
+    raise exception
+      '[product_branch_modules] branch_id % (product %) and module_id % (product %) must belong to the same product',
+      new.branch_id,
+      branch_product,
+      new.module_id,
+      module_product;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists product_branch_modules_same_product_bi on product_branch_modules;
+drop trigger if exists product_branch_modules_same_product_bu on product_branch_modules;
+
+create trigger product_branch_modules_same_product_bi
+  before insert on product_branch_modules
+  for each row
+  execute procedure product_branch_modules_same_product_chk();
+
+create trigger product_branch_modules_same_product_bu
+  before update on product_branch_modules
+  for each row
+  execute procedure product_branch_modules_same_product_chk();
+
 create table if not exists product_features (
   id text primary key,
-  product_id text not null references products(id),
-  module_id text references product_modules(id),
-  label text not null,
-  status text not null default 'candidate' check (status in ('candidate', 'verified', 'rejected')),
-  confidence numeric(5, 4) not null default 0.5,
-  source_count integer not null default 0,
-  evidence jsonb not null default '[]'::jsonb,
-  ontology_spine jsonb not null default '{}'::jsonb,
-  metadata jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  unique (product_id, module_id, label)
+  product_id text not null references products (id) on delete cascade,
+  module_id text not null references product_modules (id) on delete cascade,
+  feature_key text not null,
+  name text not null,
+  description text,
+  status text not null default 'active',
+  source text not null default 'admin',
+  confidence numeric(5, 4) not null default 1.0000,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
+  unique (module_id, feature_key)
 );
+
+create or replace function product_features_validate_module_product()
+returns trigger
+language plpgsql
+as $$
+declare
+  module_product_id text;
+begin
+  select pm.product_id into strict module_product_id
+  from product_modules pm
+  where pm.id = new.module_id;
+
+  if new.product_id is distinct from module_product_id then
+    raise exception
+      '[product_features] product_id % does not match product_modules.product_id % for module_id %',
+      new.product_id,
+      module_product_id,
+      new.module_id;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists product_features_validate_module_product_bi on product_features;
+drop trigger if exists product_features_validate_module_product_bu on product_features;
+
+create trigger product_features_validate_module_product_bi
+  before insert on product_features
+  for each row
+  execute procedure product_features_validate_module_product();
+
+create trigger product_features_validate_module_product_bu
+  before update on product_features
+  for each row
+  execute procedure product_features_validate_module_product();
 
 create table if not exists product_tasks (
   id text primary key,
@@ -308,6 +397,36 @@ create table if not exists source_artifacts (
   unique (connector_id, source_url)
 );
 
+create table if not exists articles (
+  id text primary key,
+  source_artifact_id text not null unique references source_artifacts(id) on delete cascade,
+  product_id text,
+  branch_id text,
+  module_id text,
+  title text,
+  slug text,
+  canonical_url text,
+  source_family text,
+  last_source_updated_at timestamptz,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+alter table articles drop constraint if exists articles_product_id_fkey;
+alter table articles drop constraint if exists articles_branch_id_fkey;
+alter table articles drop constraint if exists articles_module_id_fkey;
+
+create table if not exists article_sections (
+  id text primary key,
+  article_id text not null references articles(id) on delete cascade,
+  parent_section_id text references article_sections(id) on delete cascade,
+  heading text,
+  section_path text,
+  level integer,
+  position integer,
+  created_at timestamptz default now()
+);
+
 create table if not exists source_artifact_versions (
   id text primary key,
   artifact_id text not null references source_artifacts(id) on delete cascade,
@@ -349,6 +468,8 @@ create table if not exists artifact_chunks (
   product_id text references products(id),
   module_id text references product_modules(id),
   branch_id text,
+  article_id text references articles(id) on delete cascade,
+  section_id text references article_sections(id) on delete cascade,
   chunk_index integer not null,
   title text not null,
   content text not null,
@@ -414,13 +535,43 @@ alter table source_artifacts add column if not exists ontology_spine jsonb not n
 alter table source_artifact_versions add column if not exists ontology_spine jsonb not null default '{}'::jsonb;
 alter table artifact_chunks add column if not exists ontology_spine jsonb not null default '{}'::jsonb;
 
+alter table artifact_chunks
+  add column if not exists article_id text,
+  add column if not exists section_id text;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'artifact_chunks_article_id_fkey'
+  ) then
+    alter table artifact_chunks
+      add constraint artifact_chunks_article_id_fkey
+      foreign key (article_id) references articles(id) on delete cascade;
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint where conname = 'artifact_chunks_section_id_fkey'
+  ) then
+    alter table artifact_chunks
+      add constraint artifact_chunks_section_id_fkey
+      foreign key (section_id) references article_sections(id) on delete cascade;
+  end if;
+end $$;
+
 create index if not exists artifact_chunks_artifact_idx on artifact_chunks(artifact_id);
 create index if not exists artifact_chunks_product_idx on artifact_chunks(product_id);
 create index if not exists artifact_chunks_branch_idx on artifact_chunks(branch_id);
+create index if not exists artifact_chunks_article_id_idx on artifact_chunks(article_id);
+create index if not exists artifact_chunks_section_id_idx on artifact_chunks(section_id);
 create index if not exists relationship_records_from_idx on relationship_records(from_node_id);
 create index if not exists relationship_records_to_idx on relationship_records(to_node_id);
-create index if not exists product_features_product_idx on product_features(product_id);
-create index if not exists product_features_module_idx on product_features(module_id);
+drop index if exists product_features_product_idx;
+drop index if exists product_features_module_idx;
+
+create index if not exists product_features_product_id_idx on product_features (product_id);
+create index if not exists product_features_module_id_idx on product_features (module_id);
+create index if not exists product_features_feature_key_idx on product_features (feature_key);
+create index if not exists product_features_status_idx on product_features (status);
 create index if not exists product_tasks_product_idx on product_tasks(product_id);
 create index if not exists product_tasks_module_idx on product_tasks(module_id);
 create index if not exists product_tasks_feature_idx on product_tasks(feature_id);
@@ -440,6 +591,11 @@ create index if not exists source_artifacts_product_idx on source_artifacts(prod
 create index if not exists source_artifacts_mapping_idx on source_artifacts(mapping_status);
 create index if not exists source_artifacts_connector_idx on source_artifacts(connector_id);
 create index if not exists source_artifacts_content_hash_idx on source_artifacts(content_hash);
+create index if not exists articles_product_idx on articles(product_id);
+create index if not exists articles_branch_idx on articles(branch_id);
+create index if not exists articles_module_idx on articles(module_id);
+create index if not exists article_sections_article_idx on article_sections(article_id);
+create index if not exists article_sections_parent_idx on article_sections(parent_section_id);
 create index if not exists source_artifact_versions_artifact_idx on source_artifact_versions(artifact_id);
 create index if not exists source_artifact_versions_hash_idx on source_artifact_versions(content_hash);
 create index if not exists source_artifact_review_events_artifact_idx on source_artifact_review_events(artifact_id);

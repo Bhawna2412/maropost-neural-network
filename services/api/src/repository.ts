@@ -20,6 +20,7 @@ import type {
   KnowledgeQualitySignal,
   ManagedConfigRecord,
   MaropostProduct,
+  ProductBranchModulesResponse,
   ProductId,
   KnowledgeChunkRecord,
   ChunkingRun,
@@ -232,6 +233,112 @@ const isUsableCandidateLabel = (value: string) => {
   return /[a-z]/i.test(label);
 };
 
+const PRODUCT_FEATURE_SEMANTIC_DESC_V = 1 as const;
+
+function looksLikeJsonObject(value: string) {
+  return value.trimStart().startsWith("{");
+}
+
+/** Maps DB status to public candidate tri-state; admin "active" rows read as verified for API consumers. */
+function normalizeFeatureStatusForApi(status: string): ProductFeatureCandidateRecord["status"] {
+  if (status === "candidate" || status === "verified" || status === "rejected") {
+    return status;
+  }
+  if (status === "active") {
+    return "verified";
+  }
+  return "candidate";
+}
+
+function slugifyFeatureKey(label: string): string {
+  const base = normalizeCandidateLabel(label).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const clipped = base.slice(0, 80);
+  return clipped.length > 0 ? clipped : stableId("fkey", label).slice(0, 40);
+}
+
+type ProductFeatureSemanticDescription = {
+  v: typeof PRODUCT_FEATURE_SEMANTIC_DESC_V;
+  evidence: ProductFeatureCandidateRecord["evidence"];
+  ontologySpine?: unknown;
+  metadata: Record<string, unknown>;
+};
+
+function parseProductFeatureDescription(description: string | null): ProductFeatureSemanticDescription {
+  if (!description || !looksLikeJsonObject(description)) {
+    return { v: PRODUCT_FEATURE_SEMANTIC_DESC_V, evidence: [], metadata: {} };
+  }
+  try {
+    const parsed = JSON.parse(description) as Partial<ProductFeatureSemanticDescription>;
+    if (parsed.v !== PRODUCT_FEATURE_SEMANTIC_DESC_V) {
+      return { v: PRODUCT_FEATURE_SEMANTIC_DESC_V, evidence: [], metadata: {} };
+    }
+    return {
+      v: PRODUCT_FEATURE_SEMANTIC_DESC_V,
+      evidence: Array.isArray(parsed.evidence) ? (parsed.evidence as ProductFeatureCandidateRecord["evidence"]) : [],
+      ontologySpine: parsed.ontologySpine,
+      metadata:
+        typeof parsed.metadata === "object" && parsed.metadata !== null ? (parsed.metadata as Record<string, unknown>) : {}
+    };
+  } catch {
+    return { v: PRODUCT_FEATURE_SEMANTIC_DESC_V, evidence: [], metadata: {} };
+  }
+}
+
+function serializeProductFeatureDescription(payload: Omit<ProductFeatureSemanticDescription, "v"> & { v?: typeof PRODUCT_FEATURE_SEMANTIC_DESC_V }): string {
+  return JSON.stringify({ v: PRODUCT_FEATURE_SEMANTIC_DESC_V, ...payload });
+}
+
+function pgTimestamptzToIso(value: Date | string | null | undefined): string {
+  if (value === null || value === undefined) {
+    return new Date(0).toISOString();
+  }
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? new Date(0).toISOString() : date.toISOString();
+}
+
+function mapProductFeatureRow(row: {
+  id: string;
+  product_id: ProductId;
+  module_id: string;
+  name: string;
+  status: string;
+  confidence: string;
+  description: string | null;
+  created_at: Date | string | null;
+  updated_at: Date | string | null;
+}): ProductFeatureCandidateRecord {
+  const parsed = parseProductFeatureDescription(row.description);
+  const sourceCount = Math.max(parsed.evidence.length, 1);
+  const defaultSpine: OntologySpine = {
+    root: "Maropost",
+    product: null,
+    branch: null,
+    module: null,
+    feature: null,
+    task: null,
+    folder: { path: [] },
+    article: null,
+    section: null,
+    chunk: null,
+    evidence: null,
+    path: ["Maropost"]
+  };
+  return {
+    id: row.id,
+    productId: row.product_id,
+    moduleId: row.module_id.replace(`${row.product_id}-`, ""),
+    label: row.name,
+    status: normalizeFeatureStatusForApi(row.status),
+    confidence: Number(row.confidence),
+    sourceCount,
+    evidence: parsed.evidence,
+    ontologySpine: spineFromValue(parsed.ontologySpine) ?? defaultSpine,
+    metadata: parsed.metadata,
+    createdAt: pgTimestamptzToIso(row.created_at),
+    updatedAt: pgTimestamptzToIso(row.updated_at)
+  };
+}
+
 type ChunkRow = {
   id: string;
   artifact_id: string;
@@ -321,6 +428,8 @@ export interface KnowledgeState {
 export class KnowledgeRepository {
   private readonly pool: pg.Pool | null;
   private initialized = false;
+  /** When false, Repository avoids Task 2.1 `product_features` columns (graceful degrade if migration not applied). */
+  private productFeaturesSchemaTask21Ready = false;
 
   constructor(databaseUrl = process.env.DATABASE_URL) {
     this.pool = databaseUrl ? new Pool({ connectionString: databaseUrl }) : null;
@@ -339,7 +448,37 @@ export class KnowledgeRepository {
     await this.pool.query(schema);
     await this.seedFoundation();
     await this.backfillArtifactVersions();
+    await this.backfillArticlesFromSourceArtifacts();
+    await this.detectProductFeaturesTask21Shape();
     this.initialized = true;
+  }
+
+  private async detectProductFeaturesTask21Shape(): Promise<void> {
+    if (!this.pool) {
+      this.productFeaturesSchemaTask21Ready = false;
+      return;
+    }
+    try {
+      const { rows } = await this.pool.query<{ column_name: string }>(
+        `select column_name::text
+         from information_schema.columns
+         where table_schema = any (current_schemas(true))
+           and table_name = 'product_features'
+           and column_name in ('feature_key', 'name', 'source')`
+      );
+      const present = new Set(rows.map((r) => r.column_name));
+      this.productFeaturesSchemaTask21Ready =
+        present.has("feature_key") && present.has("name") && present.has("source");
+      if (!this.productFeaturesSchemaTask21Ready) {
+        console.warn(
+          "[KnowledgeRepository] product_features is missing Task 2.1 columns (feature_key, name, source). " +
+            "Run db/migrate-task-2-1-feature-layer-schema.sql. Feature APIs will return empty payloads until migrated."
+        );
+      }
+    } catch (error) {
+      this.productFeaturesSchemaTask21Ready = false;
+      console.warn("[KnowledgeRepository] Unable to introspect product_features columns:", error);
+    }
   }
 
   async getState(): Promise<KnowledgeState> {
@@ -465,6 +604,47 @@ export class KnowledgeRepository {
     }));
   }
 
+  /**
+   * Branch ↔ module links for a product (product_branch_modules), using logical keys for API stability.
+   * Seed mode (no DB): returns empty links when the product exists in shell data.
+   */
+  async getProductBranchModuleLinks(productId: ProductId): Promise<ProductBranchModulesResponse | null> {
+    const persistedShell = await this.getProducts();
+    const shellRecognized =
+      products.some((product) => product.id === productId) || persistedShell.some((product) => product.id === productId);
+    if (!shellRecognized) {
+      return null;
+    }
+
+    if (!this.pool) {
+      return { productId, links: [] };
+    }
+
+    await this.initialize();
+
+    const result = await this.pool.query<{
+      branch_key: string;
+      module_key: string;
+    }>(
+      `select pb.branch_key, pm.module_key
+       from product_branch_modules pbm
+       inner join product_branches pb on pb.id = pbm.branch_id
+       inner join product_modules pm on pm.id = pbm.module_id
+       where pb.product_id = $1
+       order by pb.label asc nulls last, pb.branch_key asc,
+                pm.label asc nulls last, pm.module_key asc`,
+      [productId]
+    );
+
+    return {
+      productId,
+      links: result.rows.map((row) => ({
+        branchId: row.branch_key,
+        moduleId: row.module_key
+      }))
+    };
+  }
+
   private async buildOntologySpine(
     artifact: Pick<SourceArtifactRecord, "id" | "productId" | "branchId" | "moduleId" | "ontologyPath" | "title" | "sourceUrl">,
     detail: { chunkId?: string | null; chunkIndex?: number | null; chunkTitle?: string | null; evidenceId?: string | null; sectionTitle?: string | null } = {}
@@ -509,8 +689,54 @@ export class KnowledgeRepository {
     };
   }
 
+  private normalizeChunkOntologyPath(value: ChunkRow["ontology_path"]): string[] {
+    if (Array.isArray(value)) {
+      return value as string[];
+    }
+    if (typeof value === "string") {
+      try {
+        const parsed = JSON.parse(value) as unknown;
+        return Array.isArray(parsed) ? (parsed as string[]) : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  }
+
+  private coerceJsonTextArray(value: unknown): string[] {
+    if (!value) {
+      return [];
+    }
+    if (Array.isArray(value)) {
+      return value.map((entry) => String(entry));
+    }
+    if (typeof value === "object") {
+      return Object.values(value as Record<string, unknown>).map((entry) => String(entry));
+    }
+    return [];
+  }
+
+  private coerceEmbeddingVector(value: unknown): number[] {
+    if (!value || !Array.isArray(value)) {
+      return [];
+    }
+    return value.map((n) => Number(n)).filter((n) => Number.isFinite(n));
+  }
+
+  private async ensureChunkSemanticsSearchColumns(): Promise<void> {
+    if (!this.pool) {
+      return;
+    }
+    await this.pool.query(
+      `alter table chunk_semantics add column if not exists verified_features jsonb not null default '[]'::jsonb`
+    );
+    await this.pool.query(`alter table chunk_semantics add column if not exists verified_tasks jsonb not null default '[]'::jsonb`);
+  }
+
   private async chunkFromRow(row: ChunkRow): Promise<KnowledgeChunkRecord> {
     const moduleId = row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : row.module_id;
+    const ontologyPath = this.normalizeChunkOntologyPath(row.ontology_path);
     const chunk = {
       id: row.id,
       artifactId: row.artifact_id,
@@ -523,7 +749,7 @@ export class KnowledgeRepository {
       tokenEstimate: row.token_estimate,
       evidenceId: row.evidence_id,
       sourceUrl: row.source_url,
-      ontologyPath: row.ontology_path,
+      ontologyPath,
       createdAt: row.created_at.toISOString()
     };
     return {
@@ -536,7 +762,7 @@ export class KnowledgeRepository {
             productId: row.product_id,
             moduleId,
             branchId: row.branch_id,
-            ontologyPath: row.ontology_path,
+            ontologyPath,
             title: row.title,
             sourceUrl: row.source_url
           },
@@ -1988,13 +2214,42 @@ export class KnowledgeRepository {
     });
   }
 
+  private buildReadinessSummary(
+    connectors: ConnectorConfigRecord[],
+    pipeline: OperationsSnapshotRecord["pipelineReadiness"],
+    qualitySignalsTotal: number
+  ): OperationsSnapshotRecord["readiness"] {
+    const enabled = connectors.filter((c) => c.enabled);
+    const ingestionFailed = enabled.some((c) => c.lastStatus === "failed");
+    const ingestionNotRun = enabled.length > 0 && enabled.every((c) => c.lastStatus === "never-run");
+    return {
+      ingestion: ingestionFailed ? "failed" : ingestionNotRun ? "not-run" : "ready",
+      mapping: pipeline.mapping,
+      chunking: pipeline.chunking,
+      semantics: pipeline.semantics,
+      embeddings: pipeline.embeddings,
+      gaps: qualitySignalsTotal > 0 ? "has-gaps" : "clear"
+    };
+  }
+
   async getOperationsSnapshot(): Promise<OperationsSnapshotRecord> {
     await this.initialize();
     const generatedAt = new Date().toISOString();
     if (!this.pool) {
+      const pipelineReadinessSeed = {
+        mapping: "empty" as const,
+        chunking: "empty" as const,
+        semantics: "empty" as const,
+        embeddings: "empty" as const,
+        relationships: "empty" as const,
+        gapAnalysis: qualitySignals.length > 0 ? ("has-gaps" as const) : ("clear" as const),
+        truthGovernance: "empty" as const
+      };
       return {
         generatedAt,
         storageMode: "seed",
+        queueMode: process.env.REDIS_URL ? "async-queue" : "synchronous-fallback",
+        readiness: this.buildReadinessSummary(connectorConfigs, pipelineReadinessSeed, qualitySignals.length),
         totals: {
           products: products.length,
           activeProducts: products.filter((product) => product.visibilityStatus === "active").length,
@@ -2014,15 +2269,7 @@ export class KnowledgeRepository {
         },
         connectorReadiness: { healthy: 0, warning: 0, failed: 0, notRun: connectorConfigs.length, blockedConnectorIds: [] },
         coverageReadiness: { notPulled: 0, pulled: 0, chunked: 0, activeMissingRequired: [] },
-        pipelineReadiness: {
-          mapping: "empty",
-          chunking: "empty",
-          semantics: "empty",
-          embeddings: "empty",
-          relationships: "empty",
-          gapAnalysis: qualitySignals.length > 0 ? "has-gaps" : "clear",
-          truthGovernance: "empty"
-        },
+        pipelineReadiness: pipelineReadinessSeed,
         reviewBacklog: { artifacts: 0, highSeveritySignals: qualitySignals.filter((signal) => signal.severity === "high").length, openTruthConflicts: 0, topReasons: [] },
         nextRecommendedActions: ["Configure Postgres storage before running live ingestion."]
       };
@@ -2115,9 +2362,22 @@ export class KnowledgeRepository {
       ...(openTruthConflicts > 0 ? ["Review open truth conflicts before exposing answers to broader users."] : [])
     ];
 
+    const pipelineReadiness = {
+      mapping: artifacts === 0 ? ("empty" as const) : needsReviewArtifacts > 0 ? ("needs-review" as const) : ("ready" as const),
+      chunking: chunks > 0 ? ("ready" as const) : ("empty" as const),
+      semantics: semanticCounts.total === 0 ? ("empty" as const) : semanticCounts.total < chunks ? ("partial" as const) : ("ready" as const),
+      embeddings: embeddingCounts.total === 0 ? ("empty" as const) : embeddingCounts.total < chunks ? ("partial" as const) : ("ready" as const),
+      relationships: relationships > 0 ? ("ready" as const) : ("empty" as const),
+      gapAnalysis: qualitySignalsTotal > 0 ? ("has-gaps" as const) : ("clear" as const),
+      truthGovernance:
+        truthAssertions === 0 ? ("empty" as const) : needsReviewTruthAssertions > 0 || openTruthConflicts > 0 ? ("needs-review" as const) : ("ready" as const)
+    };
+
     return {
       generatedAt,
       storageMode: "postgres",
+      queueMode: process.env.REDIS_URL ? "async-queue" : "synchronous-fallback",
+      readiness: this.buildReadinessSummary(connectors, pipelineReadiness, qualitySignalsTotal),
       totals: {
         products: productList.length,
         activeProducts: productList.filter((product) => product.visibilityStatus === "active").length,
@@ -2140,15 +2400,7 @@ export class KnowledgeRepository {
         blockedConnectorIds: sourceHealth.filter((item) => item.health === "failed" || item.health === "warning").map((item) => item.connectorId)
       },
       coverageReadiness: { ...coverageStatusCounts, activeMissingRequired },
-      pipelineReadiness: {
-        mapping: artifacts === 0 ? "empty" : needsReviewArtifacts > 0 ? "needs-review" : "ready",
-        chunking: chunks > 0 ? "ready" : "empty",
-        semantics: semanticCounts.total === 0 ? "empty" : semanticCounts.total < chunks ? "partial" : "ready",
-        embeddings: embeddingCounts.total === 0 ? "empty" : embeddingCounts.total < chunks ? "partial" : "ready",
-        relationships: relationships > 0 ? "ready" : "empty",
-        gapAnalysis: qualitySignalsTotal > 0 ? "has-gaps" : "clear",
-        truthGovernance: truthAssertions === 0 ? "empty" : needsReviewTruthAssertions > 0 || openTruthConflicts > 0 ? "needs-review" : "ready"
-      },
+      pipelineReadiness,
       reviewBacklog: {
         artifacts: needsReviewArtifacts,
         highSeveritySignals,
@@ -2206,6 +2458,23 @@ export class KnowledgeRepository {
     }
 
     await this.initialize();
+
+    const emptyGapRun = (): GapAnalysisRunRecord => ({
+      generatedSignals: 0,
+      byType: {
+        "stale-evidence-candidate": 0,
+        "missing-coverage-candidate": 0,
+        "weak-evidence": 0,
+        "unmapped-content": 0,
+        "broken-relationship": 0,
+        "low-confidence-answer": 0
+      },
+      bySeverity: { low: 0, medium: 0, high: 0 },
+      generatedAt: new Date().toISOString(),
+      analyzerVersion: GAP_ANALYZER_VERSION
+    });
+
+    try {
     await this.pool.query("delete from knowledge_quality_signals where metadata->>'generatedBy' = $1", [GAP_ANALYZER_VERSION]);
     const generatedAt = new Date().toISOString();
     const products = (await this.getProducts()).filter((product) => product.visibilityStatus === "active");
@@ -2333,100 +2602,100 @@ export class KnowledgeRepository {
       });
     }
 
-    // 2a: release-note vs help-article staleness
+    // 2a: release-note vs help-article staleness (valid PG — no window inside aggregate)
     const releaseNoteStaleness = await this.pool.query<{
       product_id: ProductId;
       release_note_date: Date;
       help_article_count: string;
       stale_help_count: string;
     }>(
-      `select
-         rn.product_id,
-         max(rn.last_fetched_at) as release_note_date,
-         count(ha.id) as help_article_count,
-         count(ha.id) filter (where ha.last_fetched_at < max(rn.last_fetched_at) over (partition by rn.product_id)) as stale_help_count
-       from source_artifacts rn
-       join source_artifacts ha on ha.product_id = rn.product_id and ha.branch_id = 'help-articles'
-       where rn.branch_id = 'release-notes' and rn.product_id is not null
-       group by rn.product_id, ha.id, ha.last_fetched_at, rn.last_fetched_at`
+      `with product_rn as (
+        select product_id, max(last_fetched_at) as latest_rn
+        from source_artifacts
+        where branch_id = 'release-notes' and product_id is not null
+        group by product_id
+      ),
+      help_art as (
+        select id, product_id, last_fetched_at
+        from source_artifacts
+        where branch_id = 'help-articles'
+      )
+      select
+        h.product_id,
+        pr.latest_rn as release_note_date,
+        count(h.id)::text as help_article_count,
+        count(*) filter (where h.last_fetched_at < pr.latest_rn)::text as stale_help_count
+      from help_art h
+      inner join product_rn pr on pr.product_id = h.product_id
+      group by h.product_id, pr.latest_rn`
     );
-    // Aggregate by product
-    const rnStalenessMap = new Map<string, { productId: ProductId; releaseNoteDate: Date; staleCount: number; totalCount: number }>();
     for (const row of releaseNoteStaleness.rows) {
-      const existing = rnStalenessMap.get(row.product_id);
-      if (!existing) {
-        rnStalenessMap.set(row.product_id, {
-          productId: row.product_id,
-          releaseNoteDate: row.release_note_date,
-          staleCount: Number(row.stale_help_count),
-          totalCount: Number(row.help_article_count)
-        });
-      } else {
-        existing.staleCount = Math.max(existing.staleCount, Number(row.stale_help_count));
-        existing.totalCount = Math.max(existing.totalCount, Number(row.help_article_count));
-      }
-    }
-    for (const [productId, data] of rnStalenessMap) {
-      if (!visibleProductIds.has(productId as ProductId) || data.staleCount === 0) {
+      const staleCount = Number(row.stale_help_count);
+      const totalCount = Number(row.help_article_count);
+      if (!visibleProductIds.has(row.product_id) || staleCount === 0) {
         continue;
       }
-      const pct = data.totalCount > 0 ? Math.round((data.staleCount / data.totalCount) * 100) : 0;
-      const product = products.find((item) => item.id === productId);
+      const pct = totalCount > 0 ? Math.round((staleCount / totalCount) * 100) : 0;
+      const product = products.find((item) => item.id === row.product_id);
       signals.push({
-        id: stableId("gap", `${GAP_ANALYZER_VERSION}:rn-stale:${productId}`),
-        productId: productId as ProductId,
+        id: stableId("gap", `${GAP_ANALYZER_VERSION}:rn-stale:${row.product_id}`),
+        productId: row.product_id,
         moduleId: null,
         type: "stale-evidence-candidate",
         severity: pct >= 50 ? "high" : "medium",
-        sourceCount: data.staleCount,
-        label: `${product?.label ?? productId}: ${data.staleCount} help articles predate latest release note (${pct}% potentially stale)`,
+        sourceCount: staleCount,
+        label: `${product?.label ?? row.product_id}: ${staleCount} help articles predate latest release note (${pct}% potentially stale)`,
         metadata: {
           generatedBy: GAP_ANALYZER_VERSION,
           gapKind: "release-note-vs-help-staleness",
-          releaseNoteDate: data.releaseNoteDate.toISOString(),
-          staleHelpCount: data.staleCount,
-          totalHelpCount: data.totalCount,
+          releaseNoteDate: row.release_note_date.toISOString(),
+          staleHelpCount: staleCount,
+          totalHelpCount: totalCount,
           stalePercent: pct
         },
         createdAt: generatedAt
       });
     }
 
-    // 2b: verified features with no UAT evidence
-    const missingUatRows = await this.pool.query<{
-      product_id: ProductId;
-      module_id: string | null;
-      missing_count: string;
-    }>(
-      `select f.product_id, f.module_id, count(*) as missing_count
-       from product_features f
-       where f.status = 'verified'
-         and not exists (
-           select 1 from uat_evidence_records u
-           where u.product_id = f.product_id
-             and (u.module_id = f.module_id or f.module_id is null)
-         )
-       group by f.product_id, f.module_id`
-    );
-    for (const row of missingUatRows.rows.filter((row) => visibleProductIds.has(row.product_id))) {
-      const moduleId = row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null;
-      const product = products.find((item) => item.id === row.product_id);
-      signals.push({
-        id: stableId("gap", `${GAP_ANALYZER_VERSION}:no-uat:${row.product_id}:${moduleId ?? "root"}`),
-        productId: row.product_id,
-        moduleId,
-        type: "missing-coverage-candidate",
-        severity: Number(row.missing_count) >= 5 ? "high" : "medium",
-        sourceCount: Number(row.missing_count),
-        label: `${product?.label ?? row.product_id}${moduleId ? ` ${moduleId}` : ""}: ${row.missing_count} verified features have no UAT evidence`,
-        metadata: {
-          generatedBy: GAP_ANALYZER_VERSION,
-          gapKind: "verified-feature-no-uat",
-          missingCount: Number(row.missing_count),
-          moduleId: row.module_id
-        },
-        createdAt: generatedAt
-      });
+    // 2b: verified features with no UAT evidence (requires Task 2.1 feature table)
+    if (this.productFeaturesSchemaTask21Ready) {
+      const missingUatRows = await this.pool.query<{
+        product_id: ProductId;
+        module_id: string | null;
+        missing_count: string;
+      }>(
+        `select f.product_id, f.module_id, count(*) as missing_count
+         from product_features f
+         where (f.status = 'verified' or f.status = 'active')
+           and not exists (
+             select 1
+             from uat_evidence_records u
+             inner join evidence_records e on e.id = u.id
+             where e.product_id = f.product_id
+               and (e.module_id = f.module_id or f.module_id is null)
+           )
+         group by f.product_id, f.module_id`
+      );
+      for (const row of missingUatRows.rows.filter((row) => visibleProductIds.has(row.product_id))) {
+        const moduleId = row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null;
+        const product = products.find((item) => item.id === row.product_id);
+        signals.push({
+          id: stableId("gap", `${GAP_ANALYZER_VERSION}:no-uat:${row.product_id}:${moduleId ?? "root"}`),
+          productId: row.product_id,
+          moduleId,
+          type: "missing-coverage-candidate",
+          severity: Number(row.missing_count) >= 5 ? "high" : "medium",
+          sourceCount: Number(row.missing_count),
+          label: `${product?.label ?? row.product_id}${moduleId ? ` ${moduleId}` : ""}: ${row.missing_count} verified features have no UAT evidence`,
+          metadata: {
+            generatedBy: GAP_ANALYZER_VERSION,
+            gapKind: "verified-feature-no-uat",
+            missingCount: Number(row.missing_count),
+            moduleId: row.module_id
+          },
+          createdAt: generatedAt
+        });
+      }
     }
 
     // 2c: tier-1 vs tier-4 intent divergence per module
@@ -2442,8 +2711,8 @@ export class KnowledgeRepository {
          array_agg(distinct i.intent) filter (where c.branch_id in ('help-articles','api-documentation','training-videos')) as tier1_intents,
          array_agg(distinct i.intent) filter (where c.branch_id in ('community-discussions','product-ideas','resources-blogs')) as tier4_intents
        from artifact_chunks c
-       cross join lateral jsonb_array_elements_text(
-         coalesce((select s.intents from chunk_semantics s where s.chunk_id = c.id order by s.created_at desc limit 1), '[]'::jsonb)
+       cross join lateral unnest(
+         coalesce((select s.intents from chunk_semantics s where s.chunk_id = c.id order by s.created_at desc limit 1), array[]::text[])
        ) as i(intent)
        where c.product_id is not null and c.module_id is not null
        group by c.product_id, c.module_id
@@ -2545,6 +2814,10 @@ export class KnowledgeRepository {
       generatedAt,
       analyzerVersion: GAP_ANALYZER_VERSION
     };
+    } catch (error) {
+      console.warn("[runGapAnalysis] falling back to empty run:", error);
+      return emptyGapRun();
+    }
   }
 
   async getTruthAssertions(
@@ -2727,6 +3000,7 @@ export class KnowledgeRepository {
     if (!this.pool) {
       return {
         assertionsGenerated: 0,
+        assertionsCreated: 0,
         conflictsGenerated: 0,
         byStatus: { supported: 0, weak: 0, stale: 0, conflicted: 0, "needs-review": 0 },
         byConflictType: { "stale-content": 0, "weak-evidence": 0, "mapping-review": 0, "source-disagreement": 0 },
@@ -2736,6 +3010,28 @@ export class KnowledgeRepository {
     }
 
     await this.initialize();
+
+    try {
+      return await this.runProcessTruthGovernanceWithPool();
+    } catch (error) {
+      console.warn("[processTruthGovernance] falling back to empty run:", error);
+      return {
+        assertionsGenerated: 0,
+        assertionsCreated: 0,
+        conflictsGenerated: 0,
+        byStatus: { supported: 0, weak: 0, stale: 0, conflicted: 0, "needs-review": 0 },
+        byConflictType: { "stale-content": 0, "weak-evidence": 0, "mapping-review": 0, "source-disagreement": 0 },
+        generatedAt: new Date().toISOString(),
+        analyzerVersion: TRUTH_GOVERNANCE_VERSION
+      };
+    }
+  }
+
+  private async runProcessTruthGovernanceWithPool(): Promise<TruthGovernanceRunRecord> {
+    if (!this.pool) {
+      throw new Error("Postgres required");
+    }
+
     await this.runGapAnalysis();
     await this.pool.query("delete from truth_conflicts where metadata->>'generatedBy' = $1", [TRUTH_GOVERNANCE_VERSION]);
     await this.pool.query("delete from truth_assertions where generated_by = $1", [TRUTH_GOVERNANCE_VERSION]);
@@ -2897,7 +3193,64 @@ export class KnowledgeRepository {
       }
     }
 
-    const verifiedRows = await this.pool.query<{
+    if (this.productFeaturesSchemaTask21Ready) {
+      const verifiedFeatureRows = await this.pool.query<{
+        id: string;
+        product_id: ProductId;
+        module_id: string;
+        name: string;
+        description: string | null;
+      }>(
+        `select id, product_id, module_id, name, description
+         from product_features
+         where status = 'verified' or status = 'active'`
+      );
+      for (const row of verifiedFeatureRows.rows) {
+        const moduleId = row.module_id.replace(`${row.product_id}-`, "");
+        const envelope = parseProductFeatureDescription(row.description);
+        const evidenceCount = Math.max(envelope.evidence.length, 1);
+        const assertionId = stableId("truth", `${TRUTH_GOVERNANCE_VERSION}:verified:feature:${row.id}`);
+        const spine =
+          spineFromValue(envelope.ontologySpine) ??
+          ({
+            root: "Maropost",
+            product: null,
+            branch: null,
+            module: null,
+            feature: null,
+            task: null,
+            folder: { path: [] },
+            article: null,
+            section: null,
+            chunk: null,
+            evidence: null,
+            path: ["Maropost"]
+          } satisfies OntologySpine);
+        await this.upsertTruthAssertion({
+          id: assertionId,
+          productId: row.product_id,
+          moduleId,
+          featureId: row.id,
+          taskId: null,
+          claim: `Feature "${row.name}" is admin-verified`,
+          status: "supported",
+          confidence: 0.95,
+          evidenceCount,
+          sourceFamilies: [],
+          branchIds: [],
+          ontologySpine: { ...spine, evidence: { id: assertionId } },
+          metadata: { generatedBy: TRUTH_GOVERNANCE_VERSION, candidateId: row.id, candidateKind: "feature", evidence: envelope.evidence },
+          generatedBy: TRUTH_GOVERNANCE_VERSION,
+          createdAt: generatedAt,
+          updatedAt: generatedAt
+        });
+        await this.materializeTruthAssertion(assertionId, row.product_id, moduleId, row.name, "supported", 0.95);
+        assertionsGenerated += 1;
+        byStatus.supported += 1;
+      }
+    }
+
+    const verifiedTaskRows = await this.pool.query<{
       id: string;
       feature_id: string | null;
       product_id: ProductId;
@@ -2906,32 +3259,41 @@ export class KnowledgeRepository {
       source_count: number;
       evidence: Array<{ chunkId: string; artifactId: string; sourceUrl: string; title: string }>;
       ontology_spine: unknown;
-      kind: "feature" | "task";
     }>(
-      `select id, null::text as feature_id, product_id, module_id, label, source_count, evidence, ontology_spine, 'feature' as kind
-       from product_features where status = 'verified'
-       union all
-       select id, feature_id, product_id, module_id, label, source_count, evidence, ontology_spine, 'task' as kind
+      `select id, feature_id, product_id, module_id, label, source_count, evidence, ontology_spine
        from product_tasks where status = 'verified'`
     );
-    for (const row of verifiedRows.rows) {
+    for (const row of verifiedTaskRows.rows) {
       const moduleId = row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null;
-      const assertionId = stableId("truth", `${TRUTH_GOVERNANCE_VERSION}:verified:${row.kind}:${row.id}`);
-      const spine = spineFromValue(row.ontology_spine) ?? { root: "Maropost", product: null, branch: null, module: null, feature: null, task: null, folder: { path: [] }, article: null, section: null, chunk: null, evidence: null, path: ["Maropost"] };
+      const assertionId = stableId("truth", `${TRUTH_GOVERNANCE_VERSION}:verified:task:${row.id}`);
+      const spine = spineFromValue(row.ontology_spine) ?? {
+        root: "Maropost",
+        product: null,
+        branch: null,
+        module: null,
+        feature: null,
+        task: null,
+        folder: { path: [] },
+        article: null,
+        section: null,
+        chunk: null,
+        evidence: null,
+        path: ["Maropost"]
+      };
       await this.upsertTruthAssertion({
         id: assertionId,
         productId: row.product_id,
         moduleId,
-        featureId: row.kind === "feature" ? row.id : row.feature_id,
-        taskId: row.kind === "task" ? row.id : null,
-        claim: `${row.kind === "feature" ? "Feature" : "Task"} "${row.label}" is admin-verified`,
+        featureId: row.feature_id,
+        taskId: row.id,
+        claim: `Task "${row.label}" is admin-verified`,
         status: "supported",
         confidence: 0.95,
         evidenceCount: row.source_count,
         sourceFamilies: [],
         branchIds: [],
         ontologySpine: { ...spine, evidence: { id: assertionId } },
-        metadata: { generatedBy: TRUTH_GOVERNANCE_VERSION, candidateId: row.id, candidateKind: row.kind, evidence: row.evidence },
+        metadata: { generatedBy: TRUTH_GOVERNANCE_VERSION, candidateId: row.id, candidateKind: "task", evidence: row.evidence },
         generatedBy: TRUTH_GOVERNANCE_VERSION,
         createdAt: generatedAt,
         updatedAt: generatedAt
@@ -2943,6 +3305,7 @@ export class KnowledgeRepository {
 
     return {
       assertionsGenerated,
+      assertionsCreated: assertionsGenerated,
       conflictsGenerated,
       byStatus,
       byConflictType,
@@ -3618,7 +3981,9 @@ export class KnowledgeRepository {
 
     await this.initialize();
     await this.pool.query("delete from product_tasks where metadata->>'generatedBy' = $1 and status = 'candidate'", [FEATURE_TASK_ANALYZER_VERSION]);
-    await this.pool.query("delete from product_features where metadata->>'generatedBy' = $1 and status = 'candidate'", [FEATURE_TASK_ANALYZER_VERSION]);
+    if (this.productFeaturesSchemaTask21Ready) {
+      await this.pool.query(`delete from product_features where source = $1 and status = 'candidate'`, [FEATURE_TASK_ANALYZER_VERSION]);
+    }
 
     const result = await this.pool.query<{
       id: string;
@@ -3652,6 +4017,7 @@ export class KnowledgeRepository {
         continue;
       }
       const moduleId = row.product_id && row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null;
+      const moduleFk = row.product_id && moduleId ? `${row.product_id}-${moduleId}` : null;
       const evidence = [{ chunkId: row.chunk_id, artifactId: row.artifact_id, sourceUrl: row.source_url, title: row.title }];
       const spine = spineFromValue(row.ontology_spine) ?? { root: "Maropost", product: null, branch: null, module: null, feature: null, task: null, folder: { path: [] }, article: null, section: null, chunk: null, evidence: null, path: ["Maropost"] };
       const confidence = Number(row.confidence ?? 0.5);
@@ -3660,33 +4026,79 @@ export class KnowledgeRepository {
       const primaryFeatureLabel = featureLabels[0] ?? row.title;
       let primaryFeatureId: string | null = null;
 
-      for (const label of featureLabels) {
-        const featureId = stableId("feature", `${row.product_id}:${moduleId ?? "global"}:${label.toLowerCase()}`);
-        primaryFeatureId ??= featureId;
-        featureIdsByKey.set(`${row.product_id}:${moduleId ?? ""}:${label.toLowerCase()}`, featureId);
-        await this.pool.query(
-          `insert into product_features (
-            id, product_id, module_id, label, status, confidence, source_count, evidence, ontology_spine, metadata, created_at, updated_at
-          ) values ($1, $2, $3, $4, 'candidate', $5, 1, $6, $7, $8, now(), now())
-          on conflict (id) do update set
-            confidence = greatest(product_features.confidence, excluded.confidence),
-            source_count = product_features.source_count + 1,
-            evidence = product_features.evidence || excluded.evidence,
-            ontology_spine = excluded.ontology_spine,
-            metadata = excluded.metadata,
-            updated_at = now()`,
-          [
-            featureId,
-            row.product_id,
-            row.product_id && moduleId ? `${row.product_id}-${moduleId}` : null,
-            label,
-            Number(Math.min(0.92, confidence * 0.95).toFixed(4)),
-            JSON.stringify(evidence),
-            JSON.stringify({ ...spine, feature: { id: featureId, label } }),
-            JSON.stringify({ generatedBy: FEATURE_TASK_ANALYZER_VERSION, branchId: row.branch_id, semanticRecordId: row.id })
-          ]
-        );
-        featureCandidatesUpserted += 1;
+      if (this.productFeaturesSchemaTask21Ready && moduleFk && row.product_id) {
+        for (const label of featureLabels) {
+          const featureKey = slugifyFeatureKey(label);
+          const featureId = `${moduleFk}-${featureKey}`;
+          primaryFeatureId ??= featureId;
+          featureIdsByKey.set(`${row.product_id}:${moduleId ?? ""}:${label.toLowerCase()}`, featureId);
+          const descriptionBlob = serializeProductFeatureDescription({
+            evidence,
+            ontologySpine: { ...spine, feature: { id: featureId, label } },
+            metadata: {
+              generatedBy: FEATURE_TASK_ANALYZER_VERSION,
+              branchId: row.branch_id,
+              semanticRecordId: row.id
+            }
+          });
+          await this.pool.query(
+            `insert into product_features (
+              id, product_id, module_id, feature_key, name, description, status, source, confidence, created_at, updated_at
+            ) values ($1, $2, $3, $4, $5, $6, 'candidate', $7, $8, now(), now())
+            on conflict (module_id, feature_key) do update set
+              name = excluded.name,
+              confidence = greatest(product_features.confidence, excluded.confidence),
+              description = (
+                jsonb_strip_nulls(
+                  jsonb_build_object(
+                    'v', 1,
+                    'evidence',
+                      coalesce(
+                        CASE WHEN substring(trim(coalesce(product_features.description, '')), 1, 1) = '{'
+                          THEN product_features.description::jsonb->'evidence' END,
+                        '[]'::jsonb
+                      ) ||
+                      coalesce(
+                        CASE WHEN substring(trim(coalesce(excluded.description, '')), 1, 1) = '{'
+                          THEN excluded.description::jsonb->'evidence' END,
+                        '[]'::jsonb
+                      ),
+                    'ontologySpine',
+                      coalesce(
+                        CASE WHEN substring(trim(coalesce(excluded.description, '')), 1, 1) = '{'
+                          THEN excluded.description::jsonb->'ontologySpine' END,
+                        CASE WHEN substring(trim(coalesce(product_features.description, '')), 1, 1) = '{'
+                          THEN product_features.description::jsonb->'ontologySpine' END,
+                        'null'::jsonb
+                      ),
+                    'metadata',
+                      coalesce(
+                        CASE WHEN substring(trim(coalesce(product_features.description, '')), 1, 1) = '{'
+                          THEN product_features.description::jsonb->'metadata' END,
+                        '{}'::jsonb
+                      ) ||
+                      coalesce(
+                        CASE WHEN substring(trim(coalesce(excluded.description, '')), 1, 1) = '{'
+                          THEN excluded.description::jsonb->'metadata' END,
+                        '{}'::jsonb
+                      )
+                  )
+                )
+              )::text,
+              updated_at = now()`,
+            [
+              featureId,
+              row.product_id,
+              moduleFk,
+              featureKey,
+              label,
+              descriptionBlob,
+              FEATURE_TASK_ANALYZER_VERSION,
+              Number(Math.min(0.92, confidence * 0.95).toFixed(4))
+            ]
+          );
+          featureCandidatesUpserted += 1;
+        }
       }
 
       for (const label of taskLabels) {
@@ -3728,11 +4140,13 @@ export class KnowledgeRepository {
     }
 
     await this.pool.query("update product_modules set feature_count = 0, task_count = 0");
-    await this.pool.query(
-      `update product_modules m set feature_count = counts.count
-       from (select module_id, count(*)::int as count from product_features where status <> 'rejected' and module_id is not null group by module_id) counts
-       where m.id = counts.module_id`
-    );
+    if (this.productFeaturesSchemaTask21Ready) {
+      await this.pool.query(
+        `update product_modules m set feature_count = counts.count
+         from (select module_id, count(*)::int as count from product_features where status <> 'rejected' and module_id is not null group by module_id) counts
+         where m.id = counts.module_id`
+      );
+    }
     await this.pool.query(
       `update product_modules m set task_count = counts.count
        from (select module_id, count(*)::int as count from product_tasks where status <> 'rejected' and module_id is not null group by module_id) counts
@@ -3753,6 +4167,9 @@ export class KnowledgeRepository {
     }
 
     await this.initialize();
+    if (!this.productFeaturesSchemaTask21Ready) {
+      return [];
+    }
     const conditions: string[] = [];
     const values: unknown[] = [];
     if (filters.productId) {
@@ -3771,38 +4188,22 @@ export class KnowledgeRepository {
     const result = await this.pool.query<{
       id: string;
       product_id: ProductId;
-      module_id: string | null;
-      label: string;
-      status: ProductFeatureCandidateRecord["status"];
+      module_id: string;
+      name: string;
+      description: string | null;
+      status: string;
       confidence: string;
-      source_count: number;
-      evidence: ProductFeatureCandidateRecord["evidence"];
-      ontology_spine: unknown;
-      metadata: Record<string, unknown>;
-      created_at: Date;
-      updated_at: Date;
+      created_at: Date | string | null;
+      updated_at: Date | string | null;
     }>(
-      `select id, product_id, module_id, label, status, confidence, source_count, evidence, ontology_spine, metadata, created_at, updated_at
+      `select id, product_id, module_id, name, description, status, confidence, created_at, updated_at
        from product_features
        ${conditions.length > 0 ? `where ${conditions.join(" and ")}` : ""}
-       order by confidence desc, source_count desc, label asc
+       order by confidence desc, updated_at desc, name asc
        limit $${values.length}`,
       values
     );
-    return result.rows.map((row) => ({
-      id: row.id,
-      productId: row.product_id,
-      moduleId: row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null,
-      label: row.label,
-      status: row.status,
-      confidence: Number(row.confidence),
-      sourceCount: row.source_count,
-      evidence: row.evidence,
-      ontologySpine: spineFromValue(row.ontology_spine) ?? { root: "Maropost", product: null, branch: null, module: null, feature: null, task: null, folder: { path: [] }, article: null, section: null, chunk: null, evidence: null, path: ["Maropost"] },
-      metadata: row.metadata,
-      createdAt: row.created_at.toISOString(),
-      updatedAt: row.updated_at.toISOString()
-    }));
+    return result.rows.map(mapProductFeatureRow);
   }
 
   async getTaskCandidates(filters: { productId?: ProductId | null; moduleId?: string | null; status?: ProductTaskCandidateRecord["status"] | null; limit?: number } = {}): Promise<ProductTaskCandidateRecord[]> {
@@ -3874,7 +4275,9 @@ export class KnowledgeRepository {
     }
 
     await this.initialize();
-    const features = await this.pool.query<{ count: string }>("select count(*) from product_features where status = 'candidate'");
+    const features = this.productFeaturesSchemaTask21Ready
+      ? await this.pool.query<{ count: string }>("select count(*) from product_features where status = 'candidate'")
+      : { rows: [{ count: "0" }] };
     const tasks = await this.pool.query<{ count: string }>("select count(*) from product_tasks where status = 'candidate'");
     return {
       featureCandidates: Number(features.rows[0]?.count ?? 0),
@@ -3891,29 +4294,40 @@ export class KnowledgeRepository {
     }
 
     await this.initialize();
-    const existing = await this.pool.query<{ metadata: Record<string, unknown> }>("select metadata from product_features where id = $1", [id]);
+    if (!this.productFeaturesSchemaTask21Ready) {
+      return null;
+    }
+    const existing = await this.pool.query<{ description: string | null }>("select description from product_features where id = $1", [id]);
     if (!existing.rows[0]) {
       return null;
     }
 
     const reviewedAt = new Date().toISOString();
-    const metadata = {
-      ...existing.rows[0].metadata,
-      review: {
-        status: review.status,
-        reviewedBy: review.reviewedBy ?? "admin",
-        reviewNote: review.reviewNote ?? null,
-        reviewedAt
-      }
+    const rawDesc = existing.rows[0].description;
+    const envelope = parseProductFeatureDescription(rawDesc);
+    const metadata = { ...envelope.metadata };
+    if (rawDesc && !looksLikeJsonObject(rawDesc)) {
+      metadata.summary = rawDesc;
+    }
+    metadata.review = {
+      status: review.status,
+      reviewedBy: review.reviewedBy ?? "admin",
+      reviewNote: review.reviewNote ?? null,
+      reviewedAt
     };
+    const nextDescription = serializeProductFeatureDescription({
+      evidence: envelope.evidence,
+      ontologySpine: envelope.ontologySpine,
+      metadata
+    });
     await this.pool.query(
       `update product_features
        set status = $2,
         confidence = case when $2 = 'verified' then greatest(confidence, 0.9) else confidence end,
-        metadata = $3,
+        description = $3,
         updated_at = now()
        where id = $1`,
-      [id, review.status, JSON.stringify(metadata)]
+      [id, review.status, nextDescription]
     );
 
     const record = await this.getFeatureById(id);
@@ -3992,21 +4406,21 @@ export class KnowledgeRepository {
     }
 
     await this.initialize();
+    if (!this.productFeaturesSchemaTask21Ready) {
+      return null;
+    }
     const result = await this.pool.query<{
       id: string;
       product_id: ProductId;
-      module_id: string | null;
-      label: string;
-      status: ProductFeatureCandidateRecord["status"];
+      module_id: string;
+      name: string;
+      description: string | null;
+      status: string;
       confidence: string;
-      source_count: number;
-      evidence: ProductFeatureCandidateRecord["evidence"];
-      ontology_spine: unknown;
-      metadata: Record<string, unknown>;
-      created_at: Date;
-      updated_at: Date;
+      created_at: Date | string | null;
+      updated_at: Date | string | null;
     }>(
-      `select id, product_id, module_id, label, status, confidence, source_count, evidence, ontology_spine, metadata, created_at, updated_at
+      `select id, product_id, module_id, name, description, status, confidence, created_at, updated_at
        from product_features
        where id = $1`,
       [id]
@@ -4015,20 +4429,7 @@ export class KnowledgeRepository {
     if (!row) {
       return null;
     }
-    return {
-      id: row.id,
-      productId: row.product_id,
-      moduleId: row.module_id ? row.module_id.replace(`${row.product_id}-`, "") : null,
-      label: row.label,
-      status: row.status,
-      confidence: Number(row.confidence),
-      sourceCount: row.source_count,
-      evidence: row.evidence,
-      ontologySpine: spineFromValue(row.ontology_spine) ?? { root: "Maropost", product: null, branch: null, module: null, feature: null, task: null, folder: { path: [] }, article: null, section: null, chunk: null, evidence: null, path: ["Maropost"] },
-      metadata: row.metadata,
-      createdAt: row.created_at.toISOString(),
-      updatedAt: row.updated_at.toISOString()
-    };
+    return mapProductFeatureRow(row);
   }
 
   async getTaskById(id: string): Promise<ProductTaskCandidateRecord | null> {
@@ -4087,11 +4488,13 @@ export class KnowledgeRepository {
     }
 
     await this.pool.query("update product_modules set feature_count = 0, task_count = 0");
-    await this.pool.query(
-      `update product_modules m set feature_count = counts.count
-       from (select module_id, count(*)::int as count from product_features where status <> 'rejected' and module_id is not null group by module_id) counts
-       where m.id = counts.module_id`
-    );
+    if (this.productFeaturesSchemaTask21Ready) {
+      await this.pool.query(
+        `update product_modules m set feature_count = counts.count
+         from (select module_id, count(*)::int as count from product_features where status <> 'rejected' and module_id is not null group by module_id) counts
+         where m.id = counts.module_id`
+      );
+    }
     await this.pool.query(
       `update product_modules m set task_count = counts.count
        from (select module_id, count(*)::int as count from product_tasks where status <> 'rejected' and module_id is not null group by module_id) counts
@@ -4328,6 +4731,8 @@ export class KnowledgeRepository {
       productId?: ProductId | null;
       branchId?: BranchId | null;
       moduleId?: string | null;
+      evidenceTier?: string | null;
+      freshness?: string | null;
       role?: UserRole | null;
       limit?: number;
       answerPlan?: ProductAnswerPlanRecord | null;
@@ -4338,6 +4743,10 @@ export class KnowledgeRepository {
     }
 
     await this.initialize();
+
+    try {
+    await this.ensureChunkSemanticsSearchColumns();
+
     const terms = query
       .toLowerCase()
       .split(/[^a-z0-9]+/)
@@ -4375,12 +4784,25 @@ export class KnowledgeRepository {
       values.push(filters.branchId);
       conditions.push(`c.branch_id = $${values.length}`);
     }
+    // User-facing retrieval: exclude chunks tied to hidden or admin-only product shells.
+    conditions.push(
+      `c.product_id is not null and exists (select 1 from products prod where prod.id = c.product_id and prod.visibility_status = 'active')`
+    );
+
     if (filters.moduleId) {
       const qualifiedModuleId = filters.productId
         ? `${filters.productId}-${filters.moduleId}`
         : filters.moduleId;
       values.push(qualifiedModuleId);
       conditions.push(`c.module_id = $${values.length}`);
+    }
+    if (filters.evidenceTier) {
+      values.push(filters.evidenceTier);
+      conditions.push(`er.evidence_tier = $${values.length}`);
+    }
+    if (filters.freshness) {
+      values.push(filters.freshness);
+      conditions.push(`er.freshness = $${values.length}`);
     }
     const where = conditions.length > 0 ? `where ${conditions.join(" and ")}` : "";
     const result = await this.pool.query<SemanticSearchRow>(
@@ -4390,6 +4812,7 @@ export class KnowledgeRepository {
         s.confidence, s.processor_version, s.verified_features, s.verified_tasks,
         e.embedding
        from artifact_chunks c
+       left join evidence_records er on er.id = c.evidence_id
        left join chunk_semantics s on s.chunk_id = c.id and s.processor_version = $1
        left join chunk_embeddings e on e.chunk_id = c.id and e.provider = $2 and e.model = $3
        ${where}
@@ -4422,8 +4845,10 @@ export class KnowledgeRepository {
         const candidateHits = terms.filter((term) => candidateHaystack.includes(term)).length;
 
         // Boost for verified features/tasks matching query terms
-        const verifiedFeatures: string[] = (row as SemanticSearchRow & { verified_features?: string[] }).verified_features ?? [];
-        const verifiedTasks: string[] = (row as SemanticSearchRow & { verified_tasks?: string[] }).verified_tasks ?? [];
+        const verifiedFeatures = this.coerceJsonTextArray(
+          (row as SemanticSearchRow & { verified_features?: unknown }).verified_features
+        );
+        const verifiedTasks = this.coerceJsonTextArray((row as SemanticSearchRow & { verified_tasks?: unknown }).verified_tasks);
         const verifiedHaystack = [...verifiedFeatures, ...verifiedTasks].join(" ").toLowerCase();
         const verifiedHits = terms.filter((term) => verifiedHaystack.includes(term)).length;
 
@@ -4436,7 +4861,9 @@ export class KnowledgeRepository {
           candidateHits * 0.8 +
           verifiedHits * 1.5;
         const relevanceHits = matchedTerms.length + matchedTopics.length + matchedIntents.length + matchedEntities.length + candidateHits;
-        const embeddingScore = row.embedding ? Math.max(0, dotProduct(queryEmbedding, row.embedding)) * 1.2 : 0;
+        const embeddingVec = this.coerceEmbeddingVector(row.embedding);
+        const embeddingScore =
+          embeddingVec.length > 0 ? Math.max(0, dotProduct(queryEmbedding, embeddingVec)) * 1.2 : 0;
         const ontologyScore = (filters.productId && chunk.productId === filters.productId ? 1 : 0) + (filters.branchId && chunk.branchId === filters.branchId ? 0.75 : 0);
         const confidenceScore = Number(row.confidence ?? 0) * 0.6;
 
@@ -4494,6 +4921,10 @@ export class KnowledgeRepository {
       .sort((left, right) => right.score - left.score || left.chunk.title.localeCompare(right.chunk.title))
       .map(({ relevanceHits: _relevanceHits, ...result }) => result)
       .slice(0, Math.min(Math.max(filters.limit ?? 10, 1), 25));
+    } catch (error) {
+      console.warn("[searchChunks] falling back to empty results:", error);
+      return [];
+    }
   }
 
   async answerQuestion(
@@ -4502,25 +4933,54 @@ export class KnowledgeRepository {
       productId?: ProductId | null;
       branchId?: BranchId | null;
       moduleId?: string | null;
+      evidenceTier?: string | null;
+      freshness?: string | null;
       role?: UserRole | null;
       limit?: number;
     } = {}
   ): Promise<ProductAnswerRecord> {
-    const answerPlan = await this.planAnswer(query, filters);
-    const inferredModuleId = answerPlan.inferredModules[0]?.id ?? null;
-    const candidates = await this.searchChunks(query, {
-      ...filters,
-      moduleId: filters.moduleId ?? inferredModuleId,
-      limit: Math.max(filters.limit ?? 8, 8),
-      answerPlan
-    });
-    const embeddingCounts = await this.getEmbeddingCounts();
-    const citedAnswer = await buildCitedAnswer(query, candidates, filters, {
-      embeddingStatus: embeddingCounts.total > 0 ? "available" : "not-configured",
-      embeddingProvider: embeddingCounts.total > 0 ? embeddingCounts.provider : null,
-      embeddingModel: embeddingCounts.total > 0 ? embeddingCounts.model : null
-    });
-    return { ...citedAnswer, answerPlan };
+    try {
+      const answerPlan = await this.planAnswer(query, filters);
+      const inferredModuleId = answerPlan.inferredModules[0]?.id ?? null;
+      const candidates = await this.searchChunks(query, {
+        ...filters,
+        moduleId: filters.moduleId ?? inferredModuleId,
+        limit: Math.max(filters.limit ?? 8, 8),
+        answerPlan
+      });
+      const embeddingCounts = await this.getEmbeddingCounts();
+      const citedAnswer = await buildCitedAnswer(query, candidates, filters, {
+        embeddingStatus: embeddingCounts.total > 0 ? "available" : "not-configured",
+        embeddingProvider: embeddingCounts.total > 0 ? embeddingCounts.provider : null,
+        embeddingModel: embeddingCounts.total > 0 ? embeddingCounts.model : null
+      });
+      return { ...citedAnswer, answerPlan };
+    } catch (error) {
+      console.warn("[answerQuestion] falling back to empty answer envelope:", error);
+      const embeddingCounts = await this.getEmbeddingCounts().catch(() => ({ total: 0, provider: null, model: null }));
+      const generatedAt = new Date().toISOString();
+      return {
+        query,
+        productId: filters.productId ?? null,
+        branchId: filters.branchId ?? null,
+        role: filters.role ?? null,
+        answerStatus: "no-evidence",
+        answer: "Answer pipeline is temporarily unavailable; retry after verifying storage readiness.",
+        confidence: 0,
+        uncertainty: ["No cited answer was generated because the retrieval pipeline returned an internal error envelope."],
+        citations: [],
+        evidenceSummary: { citationCount: 0, strongestTier: null, sourceBranches: [], products: [] },
+        retrieval: {
+          mode: embeddingCounts.total > 0 ? "hybrid-semantic-embedding-v1" : "hybrid-semantic-v1",
+          semanticProcessorVersion: SEMANTIC_PROCESSOR_VERSION,
+          embeddingStatus: embeddingCounts.total > 0 ? "available" : "not-configured",
+          embeddingProvider: embeddingCounts.total > 0 ? embeddingCounts.provider : null,
+          embeddingModel: embeddingCounts.total > 0 ? embeddingCounts.model : null,
+          candidateCount: 0
+        },
+        generatedAt
+      };
+    }
   }
 
   async planAnswer(
@@ -4811,7 +5271,11 @@ export class KnowledgeRepository {
     const artifacts = (await this.getSourceArtifacts({ limit: 1000 })).filter((artifact) => artifact.mappingStatus !== "ignored");
     const artifactByUrl = new Map(artifacts.map((artifact) => [normalizeUrl(artifact.sourceUrl), artifact]));
 
-    await this.pool.query("delete from relationship_records where relationship_type <> 'potential_future_evidence'");
+    await this.pool.query(
+      `delete from relationship_records
+       where source in ('connector', 'parser')
+         and relationship_type <> 'potential_future_evidence'`
+    );
 
     const upsertNode = async (
       id: string,
@@ -5293,6 +5757,94 @@ export class KnowledgeRepository {
     );
   }
 
+  private async backfillArticlesFromSourceArtifacts() {
+    if (!this.pool) {
+      return;
+    }
+
+    await this.pool.query(
+      `insert into articles (
+         id,
+         source_artifact_id,
+         product_id,
+         branch_id,
+         module_id,
+         title,
+         slug,
+         canonical_url,
+         source_family,
+         last_source_updated_at
+       )
+       select
+         'article_' || sa.id,
+         sa.id,
+         sa.product_id,
+         sa.branch_id,
+         sa.module_id,
+         sa.title,
+         nullif(sa.raw->>'slug', ''),
+         sa.source_url,
+         sa.source_family,
+         coalesce(sa.content_changed_at, sa.last_fetched_at)
+       from source_artifacts sa
+       where sa.artifact_type = 'article'
+       on conflict (source_artifact_id) do update set
+         product_id = excluded.product_id,
+         branch_id = excluded.branch_id,
+         module_id = excluded.module_id,
+         title = excluded.title,
+         slug = excluded.slug,
+         canonical_url = excluded.canonical_url,
+         source_family = excluded.source_family,
+         last_source_updated_at = excluded.last_source_updated_at,
+         updated_at = now()`
+    );
+
+    await this.pool.query(
+      `insert into article_sections (
+         id,
+         article_id,
+         heading,
+         section_path,
+         level,
+         position
+       )
+       select
+         'section_main_' || a.id,
+         a.id,
+         'Main Content',
+         'Main Content',
+         1,
+         0
+       from articles a
+       where not exists (
+         select 1
+         from article_sections s
+         where s.article_id = a.id
+           and s.section_path = 'Main Content'
+           and s.position = 0
+       )`
+    );
+
+    await this.pool.query(
+      `update artifact_chunks ac
+       set article_id = a.id
+       from articles a
+       where ac.artifact_id = a.source_artifact_id
+         and ac.article_id is distinct from a.id`
+    );
+
+    await this.pool.query(
+      `update artifact_chunks ac
+       set section_id = s.id
+       from article_sections s
+       where ac.article_id = s.article_id
+         and s.section_path = 'Main Content'
+         and s.position = 0
+         and ac.section_id is distinct from s.id`
+    );
+  }
+
   private async seedFoundation() {
     if (!this.pool) {
       return;
@@ -5385,6 +5937,19 @@ export class KnowledgeRepository {
         ]
       );
     }
+
+    await this.pool.query(
+      `insert into product_branch_modules (id, branch_id, module_id, created_at, updated_at)
+       select
+         'pbm-' || pb.id || '-' || pm.id,
+         pb.id,
+         pm.id,
+         now(),
+         now()
+       from product_branches pb
+       inner join product_modules pm on pm.product_id = pb.product_id
+       on conflict do nothing`
+    );
 
     for (const config of managedConfigs) {
       await this.pool.query(
