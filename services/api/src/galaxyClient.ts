@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { apiEndpointRegistry, products } from "../../../packages/core/src/index.ts";
+import { activeProductIds, apiEndpointRegistry, products } from "../../../packages/core/src/index.ts";
 import type { BranchId, ConnectorConfigRecord, OntologySpine, ProductId, SourceArtifactRecord, SourceFamily } from "../../../packages/core/src/index.ts";
 
 interface GalaxyListResponse {
@@ -335,7 +335,7 @@ export class GalaxyClient {
 
   private discoverApiDocs(config: ConnectorConfigRecord): SourceArtifactRecord[] {
     const discoveredAt = new Date().toISOString();
-    const productIds = config.productIds.length > 0 ? config.productIds : products.map((product) => product.id);
+    const productIds = config.productIds.length > 0 ? config.productIds : activeProductIds();
     return productIds.flatMap((productId) => {
       const product = products.find((item) => item.id === productId);
       return apiEndpointRegistry.map((endpoint) => {

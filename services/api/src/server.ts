@@ -48,6 +48,24 @@ const sendJson = (response: import("node:http").ServerResponse, status: number, 
   response.end(JSON.stringify(payload, null, 2));
 };
 
+const logIngestionStage = (event: {
+  stage: string;
+  connectorId?: string;
+  runId?: string;
+  productIds?: string[];
+  mode?: "sync" | "queue";
+  status?: string;
+  message?: string;
+}) => {
+  console.log(
+    JSON.stringify({
+      area: "ingestion",
+      ts: new Date().toISOString(),
+      ...event
+    })
+  );
+};
+
 /** Standardised error envelope: { error, code, details? } */
 const sendError = (
   response: import("node:http").ServerResponse,
@@ -217,6 +235,13 @@ const productSummary = async () => {
 
 const runConnectorDiscovery = async (connector: ConnectorConfigRecord, options: { includeArtifacts?: boolean } = {}) => {
   const run = await repository.createIngestionRun(connector.id);
+  logIngestionStage({
+    stage: "discovery-start",
+    connectorId: connector.id,
+    runId: run.id,
+    productIds: connector.productIds,
+    mode: "sync"
+  });
   try {
     const artifacts = await galaxyClient.discover(connector);
     run.discoveredCount = artifacts.length;
@@ -224,6 +249,14 @@ const runConnectorDiscovery = async (connector: ConnectorConfigRecord, options: 
     run.status = artifacts.length > 0 ? "success" : "warning";
     run.finishedAt = new Date().toISOString();
     const finishedRun = await repository.finishIngestionRun(run);
+    logIngestionStage({
+      stage: "discovery-finish",
+      connectorId: connector.id,
+      runId: finishedRun.id,
+      status: finishedRun.status,
+      productIds: connector.productIds,
+      mode: "sync"
+    });
     return {
       connectorId: connector.id,
       sourceFamily: connector.sourceFamily,
@@ -236,6 +269,15 @@ const runConnectorDiscovery = async (connector: ConnectorConfigRecord, options: 
     run.finishedAt = new Date().toISOString();
     run.error = error instanceof Error ? error.message : "Unknown ingestion error";
     const failedRun = await repository.finishIngestionRun(run);
+    logIngestionStage({
+      stage: "discovery-failed",
+      connectorId: connector.id,
+      runId: failedRun.id,
+      status: "failed",
+      productIds: connector.productIds,
+      mode: "sync",
+      message: failedRun.error ?? "unknown discovery error"
+    });
     return {
       connectorId: connector.id,
       sourceFamily: connector.sourceFamily,
@@ -452,7 +494,18 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
   const productMatch = path.match(/^\/api\/products\/([^/]+)$/);
   if (productMatch && request.method === "GET") {
     const product = state.products.find((item) => item.id === productMatch[1]);
-    sendJson(response, product ? 200 : 404, product ?? { error: "Product not found" });
+    sendJson(response, product ? 200 : 404, product ?? { error: "Product not found", code: "NOT_FOUND" });
+    return;
+  }
+
+  const productBranchModulesMatch = path.match(/^\/api\/products\/([^/]+)\/branch-modules$/);
+  if (productBranchModulesMatch && request.method === "GET") {
+    const payload = await repository.getProductBranchModuleLinks(productBranchModulesMatch[1] as ProductId);
+    sendJson(
+      response,
+      payload ? 200 : 404,
+      payload ?? { error: "Product not found", code: "NOT_FOUND" }
+    );
     return;
   }
 
@@ -625,6 +678,26 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  if (path === "/api/uat/observations" && request.method === "GET") {
+    const productId = url.searchParams.get("productId") as ProductId | null;
+    const limit = Number.parseInt(url.searchParams.get("limit") ?? "20", 10);
+    const offset = Number.parseInt(url.searchParams.get("offset") ?? "0", 10);
+    const all = await repository.getUatEvidence();
+    const filtered = productId ? all.filter((o) => o.productId === productId) : all;
+    const page = filtered.slice(offset, offset + limit);
+    sendJson(response, 200, { items: page, total: filtered.length, limit, offset });
+    return;
+  }
+
+  // Compatibility aliases used by planning handoff and older tooling.
+  if ((path === "/api/uat-evidence" || path === "/api/evidence-records") && request.method === "GET") {
+    const productId = url.searchParams.get("productId") as ProductId | null;
+    const all = await repository.getUatEvidence();
+    const filtered = productId ? all.filter((o) => o.productId === productId) : all;
+    sendJson(response, 200, filtered);
+    return;
+  }
+
   if (path === "/api/uat/observations" && request.method === "POST") {
     const body = await readJsonBody(request);
     const productId = textBodyValue(body, "productId") as ProductId;
@@ -662,6 +735,11 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
 
   if (path === "/api/quality-signals" && request.method === "GET") {
     sendJson(response, 200, state.qualitySignals);
+    return;
+  }
+
+  if ((path === "/api/gap-analysis/signals" || path === "/api/knowledge-quality/signals") && request.method === "GET") {
+    sendJson(response, 200, await repository.getQualitySignals());
     return;
   }
 
@@ -743,6 +821,75 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       config: body.config && typeof body.config === "object" && !Array.isArray(body.config) ? (body.config as Record<string, unknown>) : {},
       updatedBy: textBodyValue(body, "updatedBy") || "admin",
       changeNote: optionalTextBodyValue(body, "changeNote")
+    };
+    const config = await repository.upsertManagedConfig(configInput as any);
+    sendJson(response, 200, config);
+    return;
+  }
+
+  // ── /api/configs (plural alias + draft/publish workflow) ──────────────────
+
+  if (path === "/api/configs" && request.method === "GET") {
+    sendJson(response, 200, await repository.getManagedConfigs());
+    return;
+  }
+
+  /** Roadmap/handoff name for the same managed configuration list as `GET /api/configs`. */
+  if (path === "/api/managed-configs" && request.method === "GET") {
+    sendJson(response, 200, await repository.getManagedConfigs());
+    return;
+  }
+
+  if (path === "/api/configs/draft" && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const id = textBodyValue(body, "id");
+    const area = textBodyValue(body, "area") as ManagedConfigRecord["area"];
+    const label = textBodyValue(body, "label");
+    if (!id || !area || !label) {
+      sendJson(response, 400, { error: "Expected id, area, and label", code: "MISSING_FIELDS" });
+      return;
+    }
+    const configInput: Omit<ManagedConfigRecord, "updatedAt"> & { changeNote?: string | null } = {
+      id,
+      area,
+      label,
+      state: "draft",
+      version: Number.parseInt(textBodyValue(body, "version") || "1", 10),
+      config: body.config && typeof body.config === "object" && !Array.isArray(body.config) ? (body.config as Record<string, unknown>) : {},
+      updatedBy: textBodyValue(body, "updatedBy") || "admin",
+      changeNote: null
+    };
+    const config = await repository.upsertManagedConfig(configInput as any);
+    sendJson(response, 200, config);
+    return;
+  }
+
+  if (path === "/api/configs/publish" && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const id = textBodyValue(body, "id");
+    const area = textBodyValue(body, "area") as ManagedConfigRecord["area"];
+    const label = textBodyValue(body, "label");
+    const changeNote = textBodyValue(body, "changeNote");
+    if (!id || !area || !label) {
+      sendJson(response, 400, { error: "Expected id, area, and label", code: "MISSING_FIELDS" });
+      return;
+    }
+    if (!changeNote || changeNote.trim().length === 0) {
+      sendJson(response, 400, {
+        error: "A changeNote is required when publishing a configuration.",
+        code: "CHANGE_NOTE_REQUIRED"
+      });
+      return;
+    }
+    const configInput: Omit<ManagedConfigRecord, "updatedAt"> & { changeNote?: string | null } = {
+      id,
+      area,
+      label,
+      state: "published",
+      version: Number.parseInt(textBodyValue(body, "version") || "1", 10),
+      config: body.config && typeof body.config === "object" && !Array.isArray(body.config) ? (body.config as Record<string, unknown>) : {},
+      updatedBy: textBodyValue(body, "updatedBy") || "admin",
+      changeNote: changeNote.trim()
     };
     const config = await repository.upsertManagedConfig(configInput as any);
     sendJson(response, 200, config);
@@ -963,6 +1110,17 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
+  const featureMatch = path.match(/^\/api\/features\/([^/]+)$/);
+  if (featureMatch && request.method === "GET") {
+    const feature = await repository.getFeatureById(decodeURIComponent(featureMatch[1]));
+    if (!feature) {
+      sendError(response, 404, "NOT_FOUND", "Feature not found");
+      return;
+    }
+    sendJson(response, 200, feature);
+    return;
+  }
+
   if (path === "/api/tasks" && request.method === "GET") {
     const offset = Number.parseInt(url.searchParams.get("offset") ?? "0", 10);
     const limit = Number.parseInt(url.searchParams.get("limit") ?? "50", 10);
@@ -984,7 +1142,11 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
       return;
     }
     const result = await repository.reviewFeatureCandidate(decodeURIComponent(featureReviewMatch[1]), review);
-    sendJson(response, result ? 200 : 404, result ?? { error: "Feature candidate not found" });
+    if (result) {
+      sendJson(response, 200, result);
+    } else {
+      sendJson(response, 404, { error: "Feature candidate not found", code: "NOT_FOUND" });
+    }
     return;
   }
 
@@ -1013,6 +1175,8 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
         productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
         branchId: url.searchParams.get("branchId") as BranchId | null,
         moduleId: url.searchParams.get("moduleId"),
+        evidenceTier: url.searchParams.get("evidenceTier"),
+        freshness: url.searchParams.get("freshness"),
         role: url.searchParams.get("role") as UserRole | null,
         limit: Number.parseInt(url.searchParams.get("limit") ?? "10", 10)
       })
@@ -1051,6 +1215,8 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
         productId: url.searchParams.get("productId") as SourceArtifactRecord["productId"],
         branchId: url.searchParams.get("branchId") as BranchId | null,
         moduleId: url.searchParams.get("moduleId"),
+        evidenceTier: url.searchParams.get("evidenceTier"),
+        freshness: url.searchParams.get("freshness"),
         role: url.searchParams.get("role") as UserRole | null,
         limit: Number.parseInt(url.searchParams.get("limit") ?? "8", 10)
       })
@@ -1111,27 +1277,50 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     return;
   }
 
-  if (path === "/api/source-artifacts/mappings/bulk" && request.method === "PATCH") {
+  if (path === "/api/source-artifacts/mappings/bulk" && (request.method === "PATCH" || request.method === "POST")) {
     const body = await readJsonBody(request);
     const items = Array.isArray(body.items) ? body.items : [];
     const defaultReviewedBy = textBodyValue(body, "reviewedBy") || "admin";
     const defaultReviewNote = optionalTextBodyValue(body, "reviewNote");
+    const invalidItems: Array<{ index: number; code: string; message: string }> = [];
     const mappings = items
-      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && !Array.isArray(item))
-      .map((item) => {
-        const artifactId = textBodyValue(item, "artifactId");
-        const mapping = artifactId ? mappingResultFromBody(artifactId, item) : null;
-        return mapping
-          ? {
-              mapping,
-              reviewedBy: textBodyValue(item, "reviewedBy") || defaultReviewedBy,
-              reviewNote: optionalTextBodyValue(item, "reviewNote") ?? defaultReviewNote
-            }
-          : null;
+      .map((item, index) => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) {
+          invalidItems.push({ index, code: "INVALID_ITEM", message: "Each item must be an object." });
+          return null;
+        }
+        const record = item as Record<string, unknown>;
+        const artifactId = textBodyValue(record, "artifactId");
+        if (!artifactId) {
+          invalidItems.push({ index, code: "MISSING_ARTIFACT_ID", message: "Each item requires artifactId." });
+          return null;
+        }
+        const mapping = mappingResultFromBody(artifactId, record);
+        if (!mapping) {
+          invalidItems.push({
+            index,
+            code: "INVALID_MAPPING_PAYLOAD",
+            message: "Expected valid mapping payload with supported mappingStatus and structured fields."
+          });
+          return null;
+        }
+        return {
+          mapping,
+          reviewedBy: textBodyValue(record, "reviewedBy") || defaultReviewedBy,
+          reviewNote: optionalTextBodyValue(record, "reviewNote") ?? defaultReviewNote
+        };
       })
       .filter((item): item is { mapping: ArtifactMappingResult; reviewedBy: string; reviewNote: string | null } => Boolean(item));
-    if (mappings.length === 0) {
-      sendJson(response, 400, { error: "Expected items with artifactId and valid mappingStatus" });
+    if (mappings.length === 0 || invalidItems.length > 0) {
+      sendJson(response, 400, {
+        error: "Bulk mapping request contains invalid items.",
+        code: invalidItems.length > 0 ? "INVALID_ITEMS" : "EMPTY_ITEMS",
+        details: {
+          validItemCount: mappings.length,
+          invalidItemCount: invalidItems.length,
+          invalidItems
+        }
+      });
       return;
     }
     sendJson(response, 200, await repository.updateSourceArtifactMappingsWithReview(mappings));
@@ -1155,13 +1344,13 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
     const artifactId = decodeURIComponent(sourceArtifactMappingMatch[1]);
     const existing = await repository.getSourceArtifact(artifactId);
     if (!existing) {
-      sendJson(response, 404, { error: "Source artifact not found" });
+      sendError(response, 404, "SOURCE_ARTIFACT_NOT_FOUND", "Source artifact not found");
       return;
     }
     const body = await readJsonBody(request);
     const mapping = mappingResultFromBody(artifactId, body, existing.title);
     if (!mapping) {
-      sendJson(response, 400, { error: "Expected valid mappingStatus" });
+      sendError(response, 400, "INVALID_MAPPING_PAYLOAD", "Expected valid mapping payload with supported mappingStatus");
       return;
     }
     const artifact = await repository.updateSourceArtifactMappingWithReview(mapping, {
@@ -1249,6 +1438,61 @@ const handleRequest = async (request: import("node:http").IncomingMessage, respo
 
   if (path === "/api/ingestion/plan" && request.method === "POST") {
     sendJson(response, 200, buildIngestionPipelinePlan(await repository.getConnectorConfigs(), await readJsonBody(request)));
+    return;
+  }
+
+  // ---------------------------------------------------------------------------
+  // POST /api/ingestion/trigger
+  //
+  // Non-blocking entry point for the Galaxy ingestion pipeline.
+  //   1. Insert an `ingestion_runs` row with status=queued.
+  //   2. Enqueue a BullMQ job carrying { connectorId, runId } (3 retries,
+  //      exponential backoff — see ingestionQueue.defaultJobOptions).
+  //   3. Return 202 Accepted with the runId — does NOT await the worker.
+  //
+  // The worker (configured below in startIngestionWorker) is responsible for
+  // transitioning the run through processing → success | failed.
+  // ---------------------------------------------------------------------------
+  if (path === "/api/ingestion/trigger" && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const connectorId = typeof body.connectorId === "string" ? body.connectorId : null;
+    if (!connectorId) {
+      sendError(response, 400, "MISSING_CONNECTOR_ID", "Request body must include a string `connectorId`.");
+      return;
+    }
+
+    const connector = (await repository.getConnectorConfigs()).find((c) => c.id === connectorId);
+    if (!connector) {
+      sendError(response, 404, "CONNECTOR_NOT_FOUND", `Connector not found: ${connectorId}`);
+      return;
+    }
+
+    const productIds = Array.isArray(body.productIds)
+      ? body.productIds.filter((id): id is ProductId => typeof id === "string")
+      : connector.productIds;
+
+    if (!isQueueAvailable()) {
+      sendError(
+        response,
+        503,
+        "QUEUE_UNAVAILABLE",
+        "REDIS_URL is not configured; async ingestion is disabled. Use /api/ingestion/connectors/:id/pipeline for synchronous mode."
+      );
+      return;
+    }
+
+    // Persist the queued run BEFORE enqueueing so the runId returned to the
+    // caller is guaranteed to exist in Postgres.
+    const run = await repository.createQueuedRun(connectorId);
+    await addIngestionJob(connectorId, run.id, productIds);
+
+    sendJson(response, 202, {
+      status: "queued",
+      runId: run.id,
+      connectorId,
+      acceptedAt: run.startedAt,
+      message: "Ingestion accepted. Poll GET /api/ingestion/runs to track progress."
+    });
     return;
   }
 
@@ -1340,14 +1584,20 @@ if (isQueueAvailable()) {
   startIngestionWorker(async (jobData: IngestionJobData) => {
     const { connectorId, runId, productIds } = jobData;
 
-    // Transition: queued → processing
+    // Transition: queued → processing.
+    // Logged explicitly so background output proves the worker has started
+    // crawling before the HTTP 202 response is even read by the caller.
+    logIngestionStage({ stage: "worker-processing", connectorId, runId, productIds, mode: "queue", status: "processing" });
     await repository.updateRunStatus(runId, "processing");
 
     const connectors = await repository.getConnectorConfigs();
     const connector = connectors.find((c) => c.id === connectorId);
     if (!connector) {
-      await repository.updateRunStatus(runId, "failed", { error: `Connector not found: ${connectorId}` });
-      return;
+      const msg = `Connector not found: ${connectorId}`;
+      await repository.updateRunStatus(runId, "failed", { error: msg });
+      // Re-throw so BullMQ records the attempt and applies exponential backoff
+      // (3 attempts, 5s base — see ingestionQueue.defaultJobOptions).
+      throw new Error(msg);
     }
 
     // Apply optional product scope from the queued job
@@ -1366,7 +1616,9 @@ if (isQueueAvailable()) {
     } catch (discoverErr) {
       const errMsg = discoverErr instanceof Error ? discoverErr.message : "Discovery error";
       await repository.updateRunStatus(runId, "failed", { error: errMsg });
-      return;
+      logIngestionStage({ stage: "worker-discovery-failed", connectorId, runId, productIds, mode: "queue", status: "failed", message: errMsg });
+      // Throw so BullMQ retries with exponential backoff
+      throw discoverErr instanceof Error ? discoverErr : new Error(errMsg);
     }
 
     // Post-ingestion pipeline (classify → chunk → semantic → embeddings → link graph → gap analysis → truth)
@@ -1385,15 +1637,23 @@ if (isQueueAvailable()) {
         storedCount,
         error: errMsg
       });
+      logIngestionStage({ stage: "worker-pipeline-warning", connectorId, runId, productIds, mode: "queue", status: "warning", message: errMsg });
       return;
     }
 
-    // Final status
+    // Final status: success === completed in spec terminology.
     const finalStatus = discoveredCount > 0 ? "success" : "warning";
     await repository.updateRunStatus(runId, finalStatus, { discoveredCount, storedCount });
+    logIngestionStage({ stage: "worker-finish", connectorId, runId, productIds, mode: "queue", status: finalStatus });
   });
 } else {
   console.log("[queue] REDIS_URL not set — ingestion worker disabled; pipeline routes run synchronously.");
+  logIngestionStage({
+    stage: "queue-disabled",
+    mode: "sync",
+    status: "synchronous-fallback",
+    message: "REDIS_URL not set; ingestion pipeline routes execute in-process."
+  });
 }
 
 // Graceful shutdown
