@@ -52,6 +52,8 @@ export function ConnectorsView({ data, apiBaseUrl }: ConnectorsViewProps) {
 
   const selectedConnector = connectors.find((c) => c.id === selectedConnectorId);
   const selectedRuns = selectedConnectorId ? runs.filter((r) => r.connectorId === selectedConnectorId) : [];
+  const latestRun = selectedRuns[0] ?? null;
+  const canRetry = Boolean(selectedConnector?.enabled) && latestRun?.status === "failed";
 
   return (
     <section className="connectors-view">
@@ -122,6 +124,38 @@ export function ConnectorsView({ data, apiBaseUrl }: ConnectorsViewProps) {
               >
                 Run Pipeline
               </button>
+              <div style={{ display: "flex", gap: "8px", marginTop: "8px", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="mini-action"
+                  disabled={!canRetry}
+                  onClick={() => {
+                    fetch(`${apiBaseUrl}/api/ingestion/connectors/${selectedConnector.id}/pipeline`, {
+                      method: "POST"
+                    }).catch((e) => console.error("Retry failed:", e));
+                  }}
+                >
+                  Retry failed run
+                </button>
+                <button
+                  type="button"
+                  className="mini-action"
+                  disabled={!selectedConnector.enabled}
+                  onClick={() => {
+                    fetch(`${apiBaseUrl}/api/ingestion/trigger`, {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ connectorId: selectedConnector.id })
+                    }).catch((e) => console.error("Queue trigger failed:", e));
+                  }}
+                >
+                  Queue trigger
+                </button>
+              </div>
+              <p style={{ marginTop: "8px", fontSize: "12px", color: "var(--muted)" }}>
+                Retry is enabled only when the latest run failed. Queue trigger uses async mode when Redis is available,
+                otherwise the API returns a scope/safety response.
+              </p>
             </div>
 
             <div style={{ marginBottom: "20px" }}>

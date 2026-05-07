@@ -3,10 +3,12 @@ import {
   Boxes,
   Database,
   FileSearch,
+  Microscope,
   Search,
   Settings2,
   ShieldCheck,
-  Network
+  Network,
+  Sliders,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -25,6 +27,8 @@ import { SearchView } from "./views/SearchView";
 import { ConnectorsView } from "./views/ConnectorsView";
 import { GapAnalysisView } from "./views/GapAnalysisView";
 import { GovernanceView } from "./views/GovernanceView";
+import { ManagedConfigView } from "./views/ManagedConfigView";
+import { EvidenceExplorerView } from "./views/EvidenceExplorerView";
 import type {
   MaropostProduct,
   ProductId,
@@ -33,7 +37,7 @@ import type {
 } from "@maropost/core";
 import type { AppData } from "./appTypes";
 
-type AppView = "overview" | "admin" | "search" | "connectors" | "gap-analysis" | "governance";
+type AppView = "overview" | "admin" | "search" | "connectors" | "gap-analysis" | "governance" | "configs" | "evidence";
 
 const seedData: AppData = {
   galaxyRoot,
@@ -101,7 +105,7 @@ export function App() {
         .then((payload) => {
           setData(payload);
           setApiStatus("connected");
-          return fetch(`${apiBaseUrl}/api/source-artifacts?mappingStatus=needs-review&limit=12`, {
+          return fetch(`${apiBaseUrl}/api/source-artifacts/review-queue?limit=12`, {
             signal: controller.signal
           });
         })
@@ -109,10 +113,10 @@ export function App() {
           if (!response.ok) {
             throw new Error(`Review queue returned ${response.status}`);
           }
-          return response.json() as Promise<SourceArtifactRecord[]>;
+          return response.json() as Promise<SourceArtifactRecord[] | { items?: SourceArtifactRecord[] }>;
         })
         .then((payload) => {
-          setReviewArtifacts(payload);
+          setReviewArtifacts(Array.isArray(payload) ? payload : payload.items ?? []);
         })
         .catch((error: unknown) => {
           if (error instanceof DOMException && error.name === "AbortError") {
@@ -254,6 +258,22 @@ export function App() {
             <ShieldCheck size={18} aria-hidden />
             <span>Governance</span>
           </button>
+          <button
+            type="button"
+            className={`nav-item ${activeView === "configs" ? "active" : ""}`}
+            onClick={() => setActiveView("configs")}
+          >
+            <Sliders size={18} aria-hidden />
+            <span>Config Manager</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-item ${activeView === "evidence" ? "active" : ""}`}
+            onClick={() => setActiveView("evidence")}
+          >
+            <Microscope size={18} aria-hidden />
+            <span>Evidence Explorer</span>
+          </button>
         </nav>
       </aside>
 
@@ -334,8 +354,21 @@ export function App() {
             apiBaseUrl={apiBaseUrl}
           />
         )}
+
+        {activeView === "configs" && (
+          <ManagedConfigView
+            data={data}
+            apiBaseUrl={apiBaseUrl}
+          />
+        )}
+
+        {activeView === "evidence" && (
+          <EvidenceExplorerView
+            data={data}
+            apiBaseUrl={apiBaseUrl}
+          />
+        )}
       </section>
     </main>
   );
 }
-
